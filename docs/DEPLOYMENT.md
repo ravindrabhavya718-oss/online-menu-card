@@ -95,6 +95,8 @@ npm run build
 ```
 For GitHub Pages, push to `main` and enable Pages from GitHub Actions using the included workflow. For Vercel, Netlify, or Cloudflare Pages, deploy `dist/` with SPA fallback (`/* -> /index.html`).
 
+Table QR links use the deployed site origin and the configured app base path. Regenerate or print table QR codes from the deployed Owner Dashboard so scans open the live site directly at that table's menu. The customer camera scanner requires HTTPS (or localhost during development) and browser camera permission; manual token entry remains available as a fallback.
+
 ## 6. Pre-Production Acceptance Checklist
 - [ ] Confirm RK RESTAURANT – Since 1971 branding and owner-provided address, phone, logo, and tax details.
 - [ ] Verify tax rate, inclusive/exclusive setting, and registration ID with your accountant.

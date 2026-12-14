@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChefHat, Gift, QrCode, ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { ArrowRight, Camera, ChefHat, Gift, QrCode, ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
 import { BrandLogo } from '../components/brand/BrandLogo';
+import { TableQrScanner } from '../components/qr/TableQrScanner';
 import { DietaryBadge } from '../components/ui/DietaryBadge';
 import { useLanguage } from '../context/LanguageContext';
 import { LANGUAGE_LABELS, pickLocalized, t } from '../lib/i18n';
 import { formatPaise } from '../lib/money';
 import { DEFAULT_PLACEHOLDER_SETTINGS, fetchPublishedMenu } from '../lib/menuData';
+import { extractTableQrToken } from '../lib/qr';
 import type { Category, Language, MenuItem, RestaurantSettings } from '../types/domain';
 
 export function LandingPage() {
@@ -17,6 +19,8 @@ export function LandingPage() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [isDbConnected, setIsDbConnected] = useState(true);
   const [tokenInput, setTokenInput] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [manualEntryOpen, setManualEntryOpen] = useState(false);
 
   useEffect(() => {
     fetchPublishedMenu().then((bundle) => {
@@ -34,8 +38,28 @@ export function LandingPage() {
     navigate(`/m/${encodeURIComponent(cleaned)}`);
   };
 
+  const handleQrDetected = useCallback(
+    (value: string) => {
+      const scannedToken = extractTableQrToken(value);
+      if (!scannedToken) return false;
+      navigate(`/m/${encodeURIComponent(scannedToken)}`);
+      return true;
+    },
+    [navigate]
+  );
+
   return (
     <div className="min-h-svh bg-[#FAF7F2] text-[#141416]">
+      {scannerOpen ? (
+        <TableQrScanner
+          onClose={() => setScannerOpen(false)}
+          onDetected={handleQrDetected}
+          onManualFallback={() => {
+            setScannerOpen(false);
+            setManualEntryOpen(true);
+          }}
+        />
+      ) : null}
       <a href="#main-content" className="visually-hidden rounded bg-[#141416] px-4 py-2 text-[#FAF7F2]">
         Skip to main content
       </a>
@@ -136,35 +160,53 @@ export function LandingPage() {
                 </div>
                 <div>
                   <h2 className="font-display text-2xl font-semibold text-[#FAF7F2]">Table QR Check-In</h2>
-                  <p className="text-xs text-[#D7D0C4]">Enter your table QR token or scan with camera</p>
+                  <p className="text-xs text-[#D7D0C4]">Scan your table QR code to open its menu</p>
                 </div>
               </div>
 
-              <form onSubmit={handleTokenSubmit} className="mt-5 space-y-3">
-                <div>
-                  <label htmlFor="table-token-input" className="mb-1.5 block text-xs font-medium text-[#D7D0C4]">
-                    Table QR Token
-                  </label>
-                  <input
-                    id="table-token-input"
-                    type="text"
-                    value={tokenInput}
-                    onChange={(e) => setTokenInput(e.target.value)}
-                    placeholder="Paste opaque table QR token"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className="min-h-12 w-full rounded-xl border border-[#C9A45C]/30 bg-[#141416] px-4 text-sm text-[#FAF7F2] placeholder:text-[#7E786F]"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#C9A45C] px-4 text-sm font-semibold text-[#141416] transition hover:bg-[#E6C98B]"
-                >
-                  Open Table Menu
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </form>
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#C9A45C] px-4 text-sm font-semibold text-[#141416] transition hover:bg-[#E6C98B]"
+              >
+                <Camera className="h-5 w-5" aria-hidden="true" />
+                Scan Table QR
+              </button>
+
+              <details
+                open={manualEntryOpen}
+                onToggle={(event) => setManualEntryOpen(event.currentTarget.open)}
+                className="mt-4 rounded-xl border border-[#C9A45C]/20 bg-[#141416]/60 p-4"
+              >
+                <summary className="cursor-pointer text-sm font-medium text-[#E6C98B]">
+                  Enter token manually
+                </summary>
+                <form onSubmit={handleTokenSubmit} className="mt-4 space-y-3">
+                  <div>
+                    <label htmlFor="table-token-input" className="mb-1.5 block text-xs font-medium text-[#D7D0C4]">
+                      Table QR Token
+                    </label>
+                    <input
+                      id="table-token-input"
+                      type="text"
+                      value={tokenInput}
+                      onChange={(e) => setTokenInput(e.target.value)}
+                      placeholder="Paste opaque table QR token"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="min-h-12 w-full rounded-xl border border-[#C9A45C]/30 bg-[#141416] px-4 text-sm text-[#FAF7F2] placeholder:text-[#7E786F]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#C9A45C]/40 px-4 text-sm font-semibold text-[#E6C98B] transition hover:bg-[#C9A45C]/10"
+                  >
+                    Open Table Menu
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </form>
+              </details>
             </div>
           </div>
         </section>

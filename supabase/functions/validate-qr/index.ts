@@ -83,18 +83,33 @@ Deno.serve(async (req) => {
         "id, table_id, is_active, expires_at, dining_tables(id, table_code, display_name, section, capacity, is_active)",
       )
       .eq("token_hash", tokenHash)
-      .single();
+      .maybeSingle();
 
-    if (tokenErr || !tokenRow || !tokenRow.is_active) {
+    if (tokenErr) {
       return jsonResponse({
-        error: "This table QR code has been revoked or is invalid.",
-      }, 403);
+        error:
+          "Unable to verify this table QR code right now. Please try again.",
+      }, 500);
     }
 
-    if (tokenRow.expires_at && new Date(tokenRow.expires_at) < new Date()) {
+    if (!tokenRow) {
       return jsonResponse({
-        error: "This QR code has expired. Please request assistance.",
-      }, 403);
+        error: "This table QR code is invalid. Scan an active table QR code.",
+      }, 404);
+    }
+
+    if (!tokenRow.is_active) {
+      return jsonResponse({
+        error:
+          "This table QR code has been deactivated. Please ask staff for a current QR code.",
+      }, 410);
+    }
+
+    if (tokenRow.expires_at && new Date(tokenRow.expires_at) <= new Date()) {
+      return jsonResponse({
+        error:
+          "This table QR code has expired. Please ask staff for a current QR code.",
+      }, 410);
     }
 
     const table = Array.isArray(tokenRow.dining_tables)
@@ -103,8 +118,11 @@ Deno.serve(async (req) => {
 
     if (!table || !table.is_active) {
       return jsonResponse(
-        { error: "This dining table is currently inactive." },
-        403,
+        {
+          error:
+            "This dining table is inactive. Please ask staff to assign you another table.",
+        },
+        410,
       );
     }
 

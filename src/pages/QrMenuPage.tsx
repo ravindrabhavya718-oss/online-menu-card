@@ -154,7 +154,11 @@ export function QrMenuPage() {
       setSettings(menuBundle.settings);
 
       if (qrRes.error || !qrRes.data) {
-        setValidationError(qrRes.error || t(initialLangRef.current, 'invalidQrBody'));
+        setValidationError(
+          qrRes.status === 0
+            ? 'Unable to reach the table verification service. Check your connection and try again.'
+            : qrRes.error || t(initialLangRef.current, 'invalidQrBody')
+        );
         setLoading(false);
         return;
       }
@@ -430,6 +434,12 @@ export function QrMenuPage() {
             {t(language, 'invalidQrTitle')}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#D7D0C4]">{validationError}</p>
+          <Link
+            to="/"
+            className="mt-6 inline-flex min-h-11 items-center rounded-full border border-[#C9A45C]/40 px-5 text-sm font-semibold text-[#E6C98B] transition hover:bg-[#C9A45C]/10"
+          >
+            Return to restaurant home
+          </Link>
         </div>
       </main>
     );
