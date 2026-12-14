@@ -30,7 +30,7 @@ export function StaffLoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (profile) {
+    if (profile?.is_active && profile.account_status === 'active') {
       navigate(defaultRouteForRole(profile.role_code), { replace: true });
     }
   }, [profile, navigate]);
@@ -132,6 +132,15 @@ export function StaffLoginPage() {
             {submitting ? 'Verifying Credentials...' : 'Sign In'}
           </button>
         </form>
+
+        <div className="mt-6 border-t border-[#C9A45C]/20 pt-4 text-center text-xs text-[#D7D0C4]">
+          <Link to="/staff/setup" className="text-[#E6C98B] underline underline-offset-4">
+            First-time owner setup
+          </Link>
+          <p className="mt-2">
+            Staff access is by owner invitation only. New staff must accept their secure email invitation and finish account setup.
+          </p>
+        </div>
       </div>
     </main>
   );

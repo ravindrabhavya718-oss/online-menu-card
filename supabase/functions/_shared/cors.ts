@@ -101,9 +101,13 @@ export async function getAuthenticatedStaff(req: Request) {
   if (error || !userRes.user) return null;
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, role_code, is_active, assigned_station_id")
+    .select(
+      "id, full_name, role_code, is_active, account_status, assigned_station_id",
+    )
     .eq("id", userRes.user.id)
     .single();
-  if (!profile || !profile.is_active) return null;
+  if (
+    !profile || !profile.is_active || profile.account_status !== "active"
+  ) return null;
   return profile;
 }

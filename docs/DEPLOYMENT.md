@@ -17,12 +17,34 @@ psql "$SUPABASE_DB_URL" -f supabase/seed.sql
 
 ## 3. Configure Server Secrets (Never put these in `.env.local` or Git)
 ```bash
+OWNER_SETUP_TOKEN="$(openssl rand -hex 32)"
 supabase secrets set \
+  OWNER_SETUP_TOKEN="$OWNER_SETUP_TOKEN" \
+  STAFF_INVITE_REDIRECT_URL="https://ravindrabhavya718-oss.github.io/online-menu-card/staff/accept-invite" \
   QR_TOKEN_HMAC_SECRET="$(openssl rand -hex 32)" \
   RAZORPAY_KEY_ID="rzp_live_xxx" \
   RAZORPAY_KEY_SECRET="xxx" \
   RAZORPAY_WEBHOOK_SECRET="whsec_xxx"
 ```
+
+### First owner setup and staff invitations
+Staff accounts are not pre-created. Public visitors cannot create owner accounts: the first owner must use the one-time `OWNER_SETUP_TOKEN`, which the server validates and consumes against the database's atomic setup state.
+
+1. Generate a fresh, high-entropy setup token as shown above. Keep the shell variable in a password manager and give the token only to the authorized restaurant owner over a secure channel. Never add it to frontend environment variables, source control, or a URL.
+2. Deploy the migrations and `staff-manage` Edge Function. Open `https://ravindrabhavya718-oss.github.io/online-menu-card/staff/setup`, enter the setup token, owner name, email, and a password of at least 12 characters. The database permits this setup only once.
+3. After the owner account is established, remove the bootstrap secret with `supabase secrets unset OWNER_SETUP_TOKEN`.
+4. Configure custom SMTP in Supabase Dashboard → Authentication → SMTP Settings. Required values are a verified sender email and the provider's SMTP host, port, username, and password. Verify the sending domain's DNS records with the email provider. Supabase's default email sender is not suitable for production invitations.
+5. Set the Supabase Auth email templates (invite and password recovery) and set the Email OTP/link expiry to one hour to match the staff invitation expiry.
+6. Add this exact redirect to Supabase Dashboard → Authentication → URL Configuration → Redirect URLs:
+   `https://ravindrabhavya718-oss.github.io/online-menu-card/staff/accept-invite`
+   For local development also allow:
+   `http://localhost:5173/online-menu-card/staff/accept-invite`
+   The deployed redirect must match the `STAFF_INVITE_REDIRECT_URL` Edge Function secret.
+7. Sign in as the owner and use **Staff & Roles** to invite Managers, Cashiers, Waiters, or Kitchen Staff. Staff must open their email link and set a password of at least 12 characters before their account is activated. Owners can change roles, activate, suspend, deactivate, or revoke pending invitations.
+
+Legacy non-owner profiles are retained but are marked deactivated by the staff-onboarding migration because they have no invitation acceptance record. The owner must send them a new invitation before they can access staff features.
+
+The staff portal uses Supabase Auth email/password accounts created through owner invitations; Google OAuth is not required for staff access. Customer loyalty's Google provider is separate and remains unavailable until its Google Client ID and Client Secret are configured as described below.
 
 ### Configure Google sign-in for loyalty
 Google sign-in is disabled in this repository configuration by default. It cannot be confirmed as enabled in the hosted Supabase dashboard from this workspace.

@@ -151,6 +151,21 @@ export interface StaffProfile {
   role_code: StaffRole;
   assigned_station_id: string | null;
   is_active: boolean;
+  account_status: 'pending' | 'active' | 'suspended' | 'deactivated';
+  created_at: string;
+}
+
+export interface StaffInvitation {
+  id: string;
+  auth_user_id: string;
+  email: string;
+  full_name: string;
+  role_code: Exclude<StaffRole, 'owner'>;
+  assigned_station_id: string | null;
+  invited_by: string | null;
+  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  expires_at: string;
+  accepted_at: string | null;
   created_at: string;
 }
 

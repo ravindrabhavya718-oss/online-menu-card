@@ -34,12 +34,14 @@ describe('Authentication & Role-Based Permissions', () => {
         role_code: 'kitchen',
         assigned_station_id: null,
         is_active: true,
+        account_status: 'active',
         created_at: '',
       },
       loading: false,
       configured: true,
       signIn: async () => ({ error: null }),
       signOut: async () => {},
+      refreshProfile: async () => null,
       hasRole: (allowed) => allowed.includes('kitchen'),
     });
 

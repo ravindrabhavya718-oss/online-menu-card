@@ -16,7 +16,10 @@ export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) 
     return <LoadingScreen message="Verifying staff permissions..." />;
   }
 
-  if (!user || !profile) {
+  if (
+    !user || !profile || !profile.is_active ||
+    profile.account_status !== 'active'
+  ) {
     return <Navigate to="/staff/login" replace />;
   }
 

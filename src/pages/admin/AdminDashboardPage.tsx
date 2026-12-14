@@ -12,6 +12,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { StaffShell } from '../../components/layout/StaffShell';
+import { useAuth } from '../../context/AuthContext';
 import { formatPaise } from '../../lib/money';
 import { supabase } from '../../lib/supabase';
 import { MenuManagerPanel } from './MenuManagerPanel';
@@ -47,6 +48,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }>
 ];
 
 export function AdminDashboardPage() {
+  const { profile } = useAuth();
   const [tab, setTab] = useState<AdminTab>('overview');
   const [kpis, setKpis] = useState({
     todayRevenuePaise: 0,
@@ -80,6 +82,9 @@ export function AdminDashboardPage() {
       capturedPaymentsCount: payments.length,
     });
   }, []);
+  const visibleTabs = profile?.role_code === 'owner'
+    ? TABS
+    : TABS.filter((item) => item.id !== 'staff');
 
   useEffect(() => {
     loadOverview();
@@ -88,7 +93,7 @@ export function AdminDashboardPage() {
   return (
     <StaffShell title="Owner & Manager Suite">
       <div className="no-print mb-6 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="Admin sections">
-        {TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
           return (

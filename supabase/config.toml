@@ -21,7 +21,9 @@ enabled = true
 site_url = "https://ravindrabhavya718-oss.github.io/online-menu-card/"
 additional_redirect_urls = [
   "http://localhost:5173/**",
+  "http://localhost:5173/online-menu-card/staff/accept-invite",
   "https://ravindrabhavya718-oss.github.io/**",
+  "https://ravindrabhavya718-oss.github.io/online-menu-card/staff/accept-invite",
 ]
 jwt_expiry = 3600
 enable_signup = true
@@ -56,7 +58,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.staff-manage]
-verify_jwt = true
+verify_jwt = false
 
 [functions.loyalty-manage]
 verify_jwt = false

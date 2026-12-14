@@ -10,6 +10,8 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { KitchenDisplayPage } from './pages/staff/KitchenDisplayPage';
 import { PosBillingPage } from './pages/staff/PosBillingPage';
 import { StaffLoginPage } from './pages/staff/StaffLoginPage';
+import { OwnerSetupPage } from './pages/staff/OwnerSetupPage';
+import { AcceptStaffInvitationPage } from './pages/staff/AcceptStaffInvitationPage';
 import { WaiterConsolePage } from './pages/staff/WaiterConsolePage';
 import { CustomerLoyaltyPage } from './pages/customer/CustomerLoyaltyPage';
 
@@ -24,6 +26,8 @@ export function App() {
               <Route path="/m/:token" element={<QrMenuPage />} />
               <Route path="/loyalty" element={<CustomerLoyaltyPage />} />
               <Route path="/staff/login" element={<StaffLoginPage />} />
+              <Route path="/staff/setup" element={<OwnerSetupPage />} />
+              <Route path="/staff/accept-invite" element={<AcceptStaffInvitationPage />} />
 
               <Route
                 path="/kitchen"
