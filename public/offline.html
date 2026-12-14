@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Connection Required | AURUM TABLE</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        background: #141416;
+        color: #faf7f2;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 1.5rem;
+        text-align: center;
+      }
+      main {
+        max-width: 28rem;
+        border: 1px solid rgba(201, 164, 92, 0.35);
+        border-radius: 1rem;
+        padding: 2rem;
+        background: #1c1c20;
+      }
+      h1 {
+        color: #c9a45c;
+        font-weight: 600;
+        margin-top: 0;
+      }
+      p {
+        line-height: 1.6;
+        color: #d7d0c4;
+      }
+      button {
+        margin-top: 1rem;
+        background: #c9a45c;
+        color: #141416;
+        border: 0;
+        padding: 0.75rem 1.5rem;
+        border-radius: 999px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Live Connection Required</h1>
+      <p>
+        You appear to be offline. Live dine-in ordering, kitchen updates, and payment verification
+        cannot be processed without an active server connection.
+      </p>
+      <p>Please reconnect to Wi-Fi or mobile data and try again.</p>
+      <button type="button" onclick="window.location.reload()">Retry Connection</button>
+    </main>
+  </body>
+</html>

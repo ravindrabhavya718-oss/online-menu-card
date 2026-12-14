@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+
+  --color-obsidian: #141416;
+  --color-charcoal: #1d1d21;
+  --color-champagne: #c9a45c;
+  --color-champagne-light: #e6c98b;
+  --color-champagne-dark: #9e7b38;
+  --color-ivory: #faf7f2;
+  --color-cream: #f2ece1;
+  --color-warm-stone: #e4dccd;
+  --color-ink: #1b1b1f;
+  --color-muted: #656058;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  /* Prevent iOS zoom on form fields and enforce accessible focus ring */
+  input, select, textarea {
+    font-size: max(1rem, 1em);
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--color-champagne);
+    outline-offset: 2px;
+  }
+}
+
+/* Native <dialog> modal scroll containment & styling per Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  max-width: min(94vw, 42rem);
+  max-height: 90svh;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+dialog::backdrop {
+  background: rgba(20, 20, 22, 0.72);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Visually hidden utility for screen readers & skip links */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Responsive stacked table wrapper */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+/* Print styles for A4, 80mm, and 58mm thermal receipts */
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .receipt-58mm {
+    width: 58mm !important;
+    font-size: 10px !important;
+    padding: 2mm !important;
+  }
+  .receipt-80mm {
+    width: 80mm !important;
+    font-size: 11px !important;
+    padding: 3mm !important;
+  }
+  .invoice-a4 {
+    width: 210mm !important;
+    padding: 12mm !important;
+  }
+}

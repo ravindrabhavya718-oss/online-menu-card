@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AURUM TABLE Monogram">
+  <rect width="64" height="64" rx="16" fill="#141416"/>
+  <rect x="4" y="4" width="56" height="56" rx="13" fill="none" stroke="#C9A45C" stroke-width="1.5" stroke-opacity="0.55"/>
+  <path d="M32 13L46 47H40.8L37.6 38.8H26.4L23.2 47H18L32 13ZM28.1 34.4H35.9L32 24.1L28.1 34.4Z" fill="#C9A45C"/>
+  <circle cx="32" cy="51.5" r="1.8" fill="#E6C98B"/>
+</svg>

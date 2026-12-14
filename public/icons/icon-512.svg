@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="AURUM TABLE Icon">
+  <rect width="512" height="512" rx="108" fill="#141416"/>
+  <rect x="30" y="30" width="452" height="452" rx="88" fill="none" stroke="#C9A45C" stroke-width="6" stroke-opacity="0.6"/>
+  <path d="M256 102L368 374H326L300 308H212L186 374H144L256 102ZM225 274H287L256 191L225 274Z" fill="#C9A45C"/>
+  <circle cx="256" cy="414" r="12" fill="#E6C98B"/>
+</svg>
