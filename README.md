@@ -4,6 +4,12 @@ A complete digital dine-in restaurant platform built with **React, TypeScript, V
 
 > The application uses the final restaurant name **RK RESTAURANT – Since 1971**. Address, phone, logo, tax treatment, and registration numbers remain owner-managed configuration values.
 
+## Digital Loyalty
+- Customer card: `/loyalty`
+- Admin loyalty configuration and reports: Owner/Manager `/admin` → Loyalty
+- Staff award: Waiter or POS for a served/completed eligible visit
+- Cashier redemption: POS for an authenticated customer's unlocked reward
+
 ---
 
 ## Architecture Overview

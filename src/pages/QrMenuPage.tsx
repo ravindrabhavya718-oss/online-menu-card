@@ -22,6 +22,7 @@ import { DietaryBadge } from '../components/ui/DietaryBadge';
 import { ModalDialog } from '../components/ui/ModalDialog';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { LANGUAGE_LABELS, pickLocalized, t } from '../lib/i18n';
 import { fetchPublishedMenu, DEFAULT_PLACEHOLDER_SETTINGS } from '../lib/menuData';
@@ -59,6 +60,7 @@ declare global {
 
 export function QrMenuPage() {
   const { token } = useParams<{ token: string }>();
+  const { user } = useAuth();
   const { language, setLanguage } = useLanguage();
   const initialLangRef = useRef(language);
   const {
@@ -157,6 +159,11 @@ export function QrMenuPage() {
       }
 
       setGuestToken(qrRes.data.guest_session_token);
+      if (user) {
+        await invokeEdgeFunction('loyalty-manage', { action: 'bind_customer' }, {
+          guestSessionToken: qrRes.data.guest_session_token,
+        });
+      }
       setSession(qrRes.data.session);
       setSessionId(qrRes.data.session.id);
       setTableInfo(qrRes.data.table);
@@ -171,7 +178,7 @@ export function QrMenuPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, refreshSessionState, setSessionId]);
+  }, [token, refreshSessionState, setSessionId, user]);
 
   // Realtime + interval refresh for live order status and bill updates
   useEffect(() => {

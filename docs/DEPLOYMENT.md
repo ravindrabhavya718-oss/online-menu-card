@@ -42,6 +42,7 @@ supabase functions deploy razorpay-webhook
 supabase functions deploy generate-invoice-pdf
 supabase functions deploy ai-assistant
 supabase functions deploy staff-manage
+supabase functions deploy loyalty-manage
 ```
 
 Configure Razorpay Webhook URL to:

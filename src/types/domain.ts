@@ -2,6 +2,72 @@ export type Language = 'en' | 'te' | 'hi';
 
 export type StaffRole = 'owner' | 'manager' | 'cashier' | 'kitchen' | 'waiter';
 
+export type LoyaltyCycleStatus = 'STARTED' | 'IN_PROGRESS' | 'REWARD_UNLOCKED' | 'REDEEMED';
+
+export interface LoyaltyAccount {
+  id: string;
+  customer_user_id: string;
+  customer_name: string;
+  phone: string;
+  masked_phone: string;
+  is_suspended: boolean;
+  created_at: string;
+}
+
+export interface LoyaltyCycle {
+  id: string;
+  loyalty_account_id: string;
+  cycle_number: number;
+  stamp_count: number;
+  status: LoyaltyCycleStatus;
+  started_at: string;
+  unlocked_at: string | null;
+  redeemed_at: string | null;
+}
+
+export interface LoyaltyStamp {
+  id: string;
+  loyalty_account_id: string;
+  cycle_id: string;
+  table_session_id: string;
+  order_id: string;
+  bill_id: string;
+  awarded_by: string;
+  awarded_at: string;
+}
+
+export interface LoyaltyReward {
+  id: string;
+  loyalty_account_id: string;
+  cycle_id: string;
+  status: 'UNLOCKED' | 'REDEEMED' | 'EXPIRED' | 'CANCELLED';
+  discount_type: 'percentage' | 'fixed' | null;
+  discount_value: number;
+  maximum_discount_paise: number;
+  minimum_bill_paise: number;
+  expires_at: string | null;
+  unlocked_at: string;
+  redeemed_at: string | null;
+}
+
+export interface LoyaltyRedemption {
+  id: string;
+  reward_id: string;
+  loyalty_account_id: string;
+  bill_id: string;
+  discount_paise: number;
+  redeemed_at: string;
+}
+
+export interface LoyaltyNotification {
+  id: string;
+  notification_type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 export type DietaryType = 'veg' | 'non_veg' | 'vegan' | 'egg';
 
 export type OrderStatus =
@@ -191,6 +257,7 @@ export interface TableSession {
   opened_at: string;
   bill_requested_at: string | null;
   closed_at: string | null;
+  customer_user_id?: string | null;
 }
 
 export interface OrderItem {

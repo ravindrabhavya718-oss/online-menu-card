@@ -19,8 +19,8 @@ export interface PublishedMenuBundle {
 export const DEFAULT_PLACEHOLDER_SETTINGS: RestaurantSettings = {
   id: 'unconfigured',
   brand_name: (import.meta.env.VITE_DEFAULT_BRAND_NAME as string | undefined) || 'RK RESTAURANT – Since 1971',
-  is_placeholder_brand: true,
-  tagline: 'Contemporary Fine Dining (Configurable Brand Placeholder)',
+  is_placeholder_brand: false,
+  tagline: 'Digital Dine-In Experience',
   address: '',
   phone: '',
   email: '',

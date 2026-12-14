@@ -6,7 +6,7 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { fetchPublishedMenu } from '../../lib/menuData';
 import { formatPaise } from '../../lib/money';
-import { supabase } from '../../lib/supabase';
+import { invokeEdgeFunction, supabase } from '../../lib/supabase';
 import type { DiningTable, MenuItem, Order, TableSession } from '../../types/domain';
 
 export function WaiterConsolePage() {
@@ -92,6 +92,36 @@ export function WaiterConsolePage() {
       actor_id: profile.id,
     });
     await loadFloor();
+  };
+
+  const handleAwardStamp = async (order: Order) => {
+    if (!supabase) return;
+    const session = sessions.find((item) => item.id === order.table_session_id);
+    if (!session?.customer_user_id) {
+      setStatusMsg('This table session has no authenticated customer bound to it.');
+      return;
+    }
+    const { data: bill } = await supabase
+      .from('bills')
+      .select('id')
+      .eq('table_session_id', session.id)
+      .neq('status', 'cancelled')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!bill) {
+      setStatusMsg('A finalized bill is required before awarding a loyalty stamp.');
+      return;
+    }
+    const res = await invokeEdgeFunction('loyalty-manage', {
+      action: 'award_stamp',
+      table_session_id: session.id,
+      order_id: order.id,
+      bill_id: bill.id,
+      customer_user_id: session.customer_user_id,
+      idempotency_key: `loyalty_${session.id}`,
+    });
+    setStatusMsg(res.error ?? 'Loyalty stamp awarded and confirmed by the server.');
   };
 
   const handleRequestBill = async (table: DiningTable) => {
@@ -280,6 +310,16 @@ export function WaiterConsolePage() {
                       >
                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                         Mark Order Served
+                      </button>
+                    ) : null}
+                    {['SERVED', 'COMPLETED'].includes(ord.status) ? (
+                      <button
+                        type="button"
+                        onClick={() => handleAwardStamp(ord)}
+                        className="mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#C9A45C] text-xs font-semibold text-[#9E7B38]"
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        Award Loyalty Stamp
                       </button>
                     ) : null}
                   </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ChefHat, QrCode, ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { ArrowRight, ChefHat, Gift, QrCode, ShieldCheck, Sparkles, UtensilsCrossed } from 'lucide-react';
 import { BrandLogo } from '../components/brand/BrandLogo';
 import { DietaryBadge } from '../components/ui/DietaryBadge';
 import { useLanguage } from '../context/LanguageContext';
@@ -73,6 +73,13 @@ export function LandingPage() {
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               Staff Suite
             </Link>
+            <Link
+              to="/loyalty"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#C9A45C]/40 px-4 py-2 text-xs font-semibold tracking-wider text-[#E6C98B] uppercase transition hover:bg-[#C9A45C]/15"
+            >
+              <Gift className="h-4 w-4" aria-hidden="true" />
+              Loyalty
+            </Link>
           </nav>
         </div>
       </header>
@@ -97,7 +104,7 @@ export function LandingPage() {
               </h1>
               {settings.is_placeholder_brand ? (
                 <p className="mt-2 text-xs font-medium tracking-wide text-[#C9A45C]">
-                  Configurable Brand Placeholder — Owner can customize name, logo, and tax profile in Settings.
+                  RK RESTAURANT – Since 1971 — Owner can update address, logo, and tax profile in Settings.
                 </p>
               ) : null}
               <p className="mt-4 max-w-xl text-base leading-relaxed text-[#D7D0C4]">

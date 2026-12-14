@@ -11,6 +11,7 @@ import { KitchenDisplayPage } from './pages/staff/KitchenDisplayPage';
 import { PosBillingPage } from './pages/staff/PosBillingPage';
 import { StaffLoginPage } from './pages/staff/StaffLoginPage';
 import { WaiterConsolePage } from './pages/staff/WaiterConsolePage';
+import { CustomerLoyaltyPage } from './pages/customer/CustomerLoyaltyPage';
 
 export function App() {
   return (
@@ -21,6 +22,7 @@ export function App() {
             <Routes>
               <Route path="/" element={<LandingPage />} />
               <Route path="/m/:token" element={<QrMenuPage />} />
+              <Route path="/loyalty" element={<CustomerLoyaltyPage />} />
               <Route path="/staff/login" element={<StaffLoginPage />} />
 
               <Route

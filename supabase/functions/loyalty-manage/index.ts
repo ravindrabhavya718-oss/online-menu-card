@@ -1,0 +1,438 @@
+import {
+  corsHeaders,
+  getAuthenticatedStaff,
+  getServiceClient,
+  jsonResponse,
+  verifyGuestSessionToken,
+} from "../_shared/cors.ts";
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
+
+  try {
+    const body = await req.json();
+    const action = String(body.action ?? "");
+    const supabase = getServiceClient();
+
+    if (action === "bind_customer") {
+      const guestToken = req.headers.get("x-guest-session");
+      const verified = await verifyGuestSessionToken(guestToken);
+      if (!verified) {
+        return jsonResponse({ error: "Invalid table session." }, 401);
+      }
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader?.startsWith("Bearer ")) {
+        return jsonResponse(
+          { error: "Customer authentication required." },
+          401,
+        );
+      }
+      const jwt = authHeader.slice(7);
+      const { data: userData, error: userError } = await supabase.auth.getUser(
+        jwt,
+      );
+      if (userError || !userData.user) {
+        return jsonResponse(
+          { error: "Customer authentication required." },
+          401,
+        );
+      }
+      const { error } = await supabase
+        .from("table_sessions")
+        .update({ customer_user_id: userData.user.id })
+        .eq("id", verified.sessionId)
+        .in("status", ["open", "bill_requested"]);
+      if (error) return jsonResponse({ error: error.message }, 400);
+      return jsonResponse({ bound: true });
+    }
+
+    if (action === "get_card" || action === "get_notifications") {
+      const authHeader = req.headers.get("Authorization");
+      if (!authHeader?.startsWith("Bearer ")) {
+        return jsonResponse(
+          { error: "Customer authentication required." },
+          401,
+        );
+      }
+      const jwt = authHeader.slice(7);
+      const { data: userData, error: userError } = await supabase.auth.getUser(
+        jwt,
+      );
+      if (userError || !userData.user) {
+        return jsonResponse(
+          { error: "Customer authentication required." },
+          401,
+        );
+      }
+      const customerId = userData.user.id;
+
+      const { data: account } = await supabase
+        .from("loyalty_accounts")
+        .select("*")
+        .eq("customer_user_id", customerId)
+        .maybeSingle();
+      if (!account) {
+        return jsonResponse({
+          account: null,
+          cycle: null,
+          stamps: [],
+          rewards: [],
+          redemptions: [],
+          notifications: [],
+        });
+      }
+
+      const [
+        { data: cycles },
+        { data: stamps },
+        { data: rewards },
+        { data: redemptions },
+        { data: notifications },
+      ] = await Promise.all([
+        supabase
+          .from("loyalty_cycles")
+          .select("*")
+          .eq("loyalty_account_id", account.id)
+          .order("cycle_number", { ascending: false }),
+        supabase
+          .from("loyalty_stamps")
+          .select("*")
+          .eq("loyalty_account_id", account.id)
+          .order("awarded_at", { ascending: false }),
+        supabase
+          .from("loyalty_rewards")
+          .select("*")
+          .eq("loyalty_account_id", account.id)
+          .order("unlocked_at", { ascending: false }),
+        supabase
+          .from("loyalty_redemptions")
+          .select("*")
+          .eq("loyalty_account_id", account.id)
+          .order("redeemed_at", { ascending: false }),
+        supabase
+          .from("loyalty_notifications")
+          .select("*")
+          .eq("loyalty_account_id", account.id)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ]);
+      const { data: settings } = await supabase
+        .from("loyalty_settings")
+        .select("*")
+        .eq("singleton_key", true)
+        .maybeSingle();
+      const cycle = (cycles ?? []).find((item) =>
+        ["STARTED", "IN_PROGRESS", "REWARD_UNLOCKED"].includes(item.status)
+      ) ?? null;
+
+      if (action === "get_notifications") {
+        await supabase
+          .from("loyalty_notifications")
+          .update({ is_read: true })
+          .eq("loyalty_account_id", account.id);
+        return jsonResponse({ notifications: notifications ?? [] });
+      }
+
+      return jsonResponse({
+        account,
+        cycle,
+        stamps: stamps ?? [],
+        rewards: rewards ?? [],
+        redemptions: redemptions ?? [],
+        notifications: notifications ?? [],
+        settings: settings
+          ? {
+            stamps_required: settings.stamps_required,
+            discount_type: settings.discount_type,
+            discount_value: settings.discount_value,
+            minimum_bill_paise: settings.minimum_bill_paise,
+            maximum_discount_paise: settings.maximum_discount_paise,
+            validity_days: settings.validity_days,
+            is_configured: settings.is_configured,
+          }
+          : null,
+      });
+    }
+
+    const staff = await getAuthenticatedStaff(req);
+    if (!staff) {
+      return jsonResponse({ error: "Staff authentication required." }, 401);
+    }
+
+    if (action === "award_stamp") {
+      if (
+        !["owner", "manager", "waiter", "cashier"].includes(staff.role_code)
+      ) {
+        return jsonResponse({
+          error: "Not authorized to award loyalty stamps.",
+        }, 403);
+      }
+      const { data, error } = await supabase.rpc("award_loyalty_stamp", {
+        p_table_session_id: String(body.table_session_id ?? ""),
+        p_order_id: String(body.order_id ?? ""),
+        p_bill_id: String(body.bill_id ?? ""),
+        p_customer_user_id: String(body.customer_user_id ?? ""),
+        p_actor_id: staff.id,
+        p_idempotency_key: String(body.idempotency_key ?? "").trim() ||
+          `stamp_${body.table_session_id}_${staff.id}`,
+      });
+      if (error) return jsonResponse({ error: error.message }, 400);
+      return jsonResponse({ result: data });
+    }
+
+    if (action === "redeem_reward") {
+      if (!["owner", "manager", "cashier"].includes(staff.role_code)) {
+        return jsonResponse({
+          error: "Only cashier or management staff can redeem rewards.",
+        }, 403);
+      }
+      const { data, error } = await supabase.rpc("redeem_loyalty_reward", {
+        p_reward_id: String(body.reward_id ?? ""),
+        p_customer_user_id: String(body.customer_user_id ?? ""),
+        p_bill_id: String(body.bill_id ?? ""),
+        p_cashier_id: staff.id,
+        p_idempotency_key: String(body.idempotency_key ?? "").trim() ||
+          `redeem_${body.reward_id}_${body.bill_id}`,
+      });
+      if (error) return jsonResponse({ error: error.message }, 400);
+      return jsonResponse({ result: data });
+    }
+
+    if (action === "configure") {
+      if (!["owner", "manager"].includes(staff.role_code)) {
+        return jsonResponse({
+          error: "Only owner or manager can configure loyalty.",
+        }, 403);
+      }
+      const stampsRequired = 6;
+      const discountType = String(body.discount_type ?? "");
+      const discountValue = Number(body.discount_value ?? 0);
+      const minimumBillPaise = Number(body.minimum_bill_paise ?? 0);
+      const maximumDiscountPaise = Number(body.maximum_discount_paise ?? 0);
+      const validityDays = Number(body.validity_days ?? 30);
+      if (
+        !["percentage", "fixed"].includes(discountType) ||
+        !Number.isInteger(discountValue) ||
+        discountValue <= 0 ||
+        (discountType === "percentage" && discountValue > 100)
+      ) {
+        return jsonResponse({
+          error: "Enter a valid configured discount type and value.",
+        }, 400);
+      }
+      if (
+        !Number.isInteger(minimumBillPaise) || minimumBillPaise < 0 ||
+        !Number.isInteger(maximumDiscountPaise) || maximumDiscountPaise < 0 ||
+        !Number.isInteger(validityDays) || validityDays < 1
+      ) {
+        return jsonResponse(
+          { error: "Invalid loyalty reward configuration." },
+          400,
+        );
+      }
+      if (
+        discountType === "fixed" && maximumDiscountPaise > 0 &&
+        maximumDiscountPaise < discountValue
+      ) {
+        return jsonResponse({
+          error: "Maximum discount cannot be lower than a fixed reward.",
+        }, 400);
+      }
+      const { error } = await supabase
+        .from("loyalty_settings")
+        .update({
+          stamps_required: stampsRequired,
+          discount_type: discountType,
+          discount_value: discountValue,
+          minimum_bill_paise: minimumBillPaise,
+          maximum_discount_paise: maximumDiscountPaise,
+          validity_days: validityDays,
+          eligible_category_ids: Array.isArray(body.eligible_category_ids)
+            ? body.eligible_category_ids
+            : [],
+          eligible_menu_item_ids: Array.isArray(body.eligible_menu_item_ids)
+            ? body.eligible_menu_item_ids
+            : [],
+          applies_to_next_bill: body.applies_to_next_bill !== false,
+          can_combine_discounts: body.can_combine_discounts === true,
+          is_configured: true,
+          updated_by: staff.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("singleton_key", true);
+      if (error) return jsonResponse({ error: error.message }, 400);
+      await supabase.from("audit_logs").insert({
+        actor_id: staff.id,
+        actor_role: staff.role_code,
+        action: "loyalty.settings.updated",
+        entity_type: "loyalty_settings",
+        entity_id: "singleton",
+        after_state: body,
+      });
+      return jsonResponse({ configured: true });
+    }
+
+    if (action === "adjust") {
+      if (staff.role_code !== "owner") {
+        return jsonResponse({
+          error: "Only the owner can adjust loyalty history.",
+        }, 403);
+      }
+      const accountId = String(body.loyalty_account_id ?? "");
+      const reason = String(body.reason ?? "").trim();
+      const adjustmentType = String(body.adjustment_type ?? "");
+      if (
+        !accountId || reason.length < 3 ||
+        !["ADD_STAMP", "REMOVE_STAMP", "SUSPEND", "UNSUSPEND"].includes(
+          adjustmentType,
+        )
+      ) {
+        return jsonResponse({
+          error: "Valid loyalty account, adjustment, and reason are required.",
+        }, 400);
+      }
+      const { data: account } = await supabase
+        .from("loyalty_accounts")
+        .select("*")
+        .eq("id", accountId)
+        .maybeSingle();
+      if (!account) {
+        return jsonResponse({ error: "Loyalty account not found." }, 404);
+      }
+      const { data: cycle } = await supabase
+        .from("loyalty_cycles")
+        .select("*")
+        .eq("loyalty_account_id", accountId)
+        .in("status", ["STARTED", "IN_PROGRESS", "REWARD_UNLOCKED"])
+        .order("cycle_number", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      const beforeCount = cycle?.stamp_count ?? 0;
+      let afterCount = beforeCount;
+      if (adjustmentType === "ADD_STAMP") {
+        afterCount = Math.min(6, beforeCount + 1);
+      }
+      if (adjustmentType === "REMOVE_STAMP") {
+        afterCount = Math.max(0, beforeCount - 1);
+      }
+      if (cycle && ["ADD_STAMP", "REMOVE_STAMP"].includes(adjustmentType)) {
+        await supabase
+          .from("loyalty_cycles")
+          .update({
+            stamp_count: afterCount,
+            status: afterCount === 0
+              ? "STARTED"
+              : afterCount >= 6
+              ? "REWARD_UNLOCKED"
+              : "IN_PROGRESS",
+            unlocked_at: afterCount >= 6
+              ? new Date().toISOString()
+              : cycle.unlocked_at,
+          })
+          .eq("id", cycle.id);
+        if (adjustmentType === "ADD_STAMP" && afterCount >= 6) {
+          const { data: settings } = await supabase
+            .from("loyalty_settings")
+            .select("*")
+            .eq("singleton_key", true)
+            .maybeSingle();
+          await supabase
+            .from("loyalty_rewards")
+            .insert({
+              loyalty_account_id: accountId,
+              cycle_id: cycle.id,
+              discount_type: settings?.is_configured
+                ? settings.discount_type
+                : null,
+              discount_value: settings?.is_configured
+                ? settings.discount_value
+                : 0,
+              maximum_discount_paise: settings?.is_configured
+                ? settings.maximum_discount_paise
+                : 0,
+              minimum_bill_paise: settings?.is_configured
+                ? settings.minimum_bill_paise
+                : 0,
+              expires_at: settings?.is_configured
+                ? new Date(Date.now() + settings.validity_days * 86400000)
+                  .toISOString()
+                : null,
+            })
+            .select()
+            .maybeSingle();
+        }
+        if (adjustmentType === "REMOVE_STAMP" && afterCount < 6) {
+          await supabase
+            .from("loyalty_rewards")
+            .update({ status: "CANCELLED" })
+            .eq("cycle_id", cycle.id)
+            .eq("status", "UNLOCKED");
+        }
+      }
+      if (["SUSPEND", "UNSUSPEND"].includes(adjustmentType)) {
+        await supabase
+          .from("loyalty_accounts")
+          .update({ is_suspended: adjustmentType === "SUSPEND" })
+          .eq("id", accountId);
+      }
+      await supabase.from("loyalty_adjustments").insert({
+        loyalty_account_id: accountId,
+        actor_id: staff.id,
+        adjustment_type: adjustmentType,
+        reason,
+        stamp_count_before: beforeCount,
+        stamp_count_after: afterCount,
+        before_state: account,
+        after_state: {
+          ...account,
+          is_suspended: adjustmentType === "SUSPEND"
+            ? true
+            : adjustmentType === "UNSUSPEND"
+            ? false
+            : account.is_suspended,
+        },
+      });
+      return jsonResponse({ adjusted: true });
+    }
+
+    if (action === "reports") {
+      if (!["owner", "manager"].includes(staff.role_code)) {
+        return jsonResponse({
+          error: "Only owner or manager can view loyalty reports.",
+        }, 403);
+      }
+      const [accounts, stamps, rewards, redemptions, adjustments] =
+        await Promise.all([
+          supabase.from("loyalty_accounts").select("*"),
+          supabase.from("loyalty_stamps").select(
+            "*, loyalty_accounts(customer_name, masked_phone)",
+          ),
+          supabase.from("loyalty_rewards").select("*"),
+          supabase.from("loyalty_redemptions").select("*"),
+          supabase.from("loyalty_adjustments").select("*").order("created_at", {
+            ascending: false,
+          }).limit(100),
+        ]);
+      return jsonResponse({
+        accounts: accounts.data ?? [],
+        stamps: stamps.data ?? [],
+        rewards: rewards.data ?? [],
+        redemptions: redemptions.data ?? [],
+        adjustments: adjustments.data ?? [],
+      });
+    }
+
+    return jsonResponse({ error: "Unknown loyalty action." }, 400);
+  } catch (error) {
+    return jsonResponse({
+      error: error instanceof Error
+        ? error.message
+        : "Unexpected loyalty request error.",
+    }, 500);
+  }
+});

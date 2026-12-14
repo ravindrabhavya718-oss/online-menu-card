@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   CreditCard,
   FileDown,
+  Gift,
   Lock,
   Receipt,
   RefreshCw,
@@ -44,6 +45,8 @@ export function PosBillingPage() {
   const [payReference, setPayReference] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loyaltyRewardId, setLoyaltyRewardId] = useState('');
+  const [loyaltyCustomerId, setLoyaltyCustomerId] = useState('');
 
   const loadPosOverview = useCallback(async () => {
     if (!supabase) return;
@@ -96,6 +99,32 @@ export function PosBillingPage() {
     setSessionOrders((ordRes.data as Order[]) ?? []);
     const b = (billRes.data as Bill | null) ?? null;
     setActiveBill(b);
+    const { data: sessionRow } = await supabase
+      .from('table_sessions')
+      .select('customer_user_id')
+      .eq('id', sessionId)
+      .maybeSingle();
+    const customerId = sessionRow?.customer_user_id as string | null;
+    setLoyaltyCustomerId(customerId ?? '');
+    setLoyaltyRewardId('');
+    if (customerId) {
+      const { data: account } = await supabase
+        .from('loyalty_accounts')
+        .select('id')
+        .eq('customer_user_id', customerId)
+        .maybeSingle();
+      if (account) {
+        const { data: reward } = await supabase
+          .from('loyalty_rewards')
+          .select('id')
+          .eq('loyalty_account_id', account.id)
+          .eq('status', 'UNLOCKED')
+          .order('unlocked_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (reward) setLoyaltyRewardId(reward.id);
+      }
+    }
     if (b && b.outstanding_paise > 0) {
       setPayAmountRupees((b.outstanding_paise / 100).toFixed(2));
     } else {
@@ -174,6 +203,53 @@ export function PosBillingPage() {
     setFeedback(`Finalized immutable invoice ${res.invoice_number ?? ''}.`);
     await loadPosOverview();
     await loadSelectedSession(selectedSessionId);
+  };
+
+  const handleRedeemLoyaltyReward = async () => {
+    if (!activeBill || !loyaltyRewardId || !loyaltyCustomerId) {
+      setFeedback('This table has no available loyalty reward.');
+      return;
+    }
+    setBusy(true);
+    setFeedback(null);
+    const res = await invokeEdgeFunction<{ result?: { discount_paise: number } }>('loyalty-manage', {
+      action: 'redeem_reward',
+      reward_id: loyaltyRewardId,
+      customer_user_id: loyaltyCustomerId,
+      bill_id: activeBill.id,
+      idempotency_key: `loyalty_redeem_${loyaltyRewardId}_${activeBill.id}`,
+    });
+    setBusy(false);
+    if (res.error) {
+      setFeedback(res.error);
+      return;
+    }
+    const discountPaise = res.data?.result?.discount_paise ?? 0;
+    setFeedback(`Loyalty reward redeemed. Server-calculated discount: ${formatPaise(discountPaise, settings.currency_symbol)}.`);
+    await loadSelectedSession(selectedSessionId);
+  };
+
+  const handleAwardCashierStamp = async () => {
+    if (!activeBill || !loyaltyCustomerId) {
+      setFeedback('This table session has no authenticated customer bound to it.');
+      return;
+    }
+    const eligibleOrder = sessionOrders.find((order) => ['SERVED', 'COMPLETED'].includes(order.status));
+    if (!eligibleOrder) {
+      setFeedback('A served or completed order is required before awarding a stamp.');
+      return;
+    }
+    setBusy(true);
+    const res = await invokeEdgeFunction('loyalty-manage', {
+      action: 'award_stamp',
+      table_session_id: selectedSessionId,
+      order_id: eligibleOrder.id,
+      bill_id: activeBill.id,
+      customer_user_id: loyaltyCustomerId,
+      idempotency_key: `loyalty_${selectedSessionId}`,
+    });
+    setBusy(false);
+    setFeedback(res.error ?? 'Loyalty stamp awarded and confirmed by the server.');
   };
 
   const handleCounterPayment = async (e: React.FormEvent) => {
@@ -489,6 +565,28 @@ export function PosBillingPage() {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {loyaltyCustomerId ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleAwardCashierStamp}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-700 px-4 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                          >
+                            <Gift className="h-4 w-4" aria-hidden="true" />
+                            Award Stamp
+                          </button>
+                        ) : null}
+                        {loyaltyRewardId ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleRedeemLoyaltyReward}
+                            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-semibold text-white disabled:opacity-50"
+                          >
+                            <Gift className="h-4 w-4" aria-hidden="true" />
+                            Redeem Loyalty Reward
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => handleDownloadPdf(activeBill)}

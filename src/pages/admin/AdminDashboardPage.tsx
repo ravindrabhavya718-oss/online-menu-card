@@ -3,6 +3,7 @@ import {
   BarChart3,
   ChefHat,
   CreditCard,
+  Gift,
   LayoutDashboard,
   QrCode,
   Receipt,
@@ -20,6 +21,7 @@ import { ReportsPanel } from './ReportsPanel';
 import { SettingsPanel } from './SettingsPanel';
 import { StaffManagerPanel } from './StaffManagerPanel';
 import { TableQrPanel } from './TableQrPanel';
+import { LoyaltyManagerPanel } from './LoyaltyManagerPanel';
 
 type AdminTab =
   | 'overview'
@@ -29,6 +31,7 @@ type AdminTab =
   | 'payments'
   | 'staff'
   | 'reports'
+  | 'loyalty'
   | 'settings';
 
 const TABS: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }> = [
@@ -39,6 +42,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboard }>
   { id: 'payments', label: 'Payments & Refunds', icon: CreditCard },
   { id: 'staff', label: 'Staff & Roles', icon: Users },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
+  { id: 'loyalty', label: 'Loyalty', icon: Gift },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -158,6 +162,7 @@ export function AdminDashboardPage() {
       {tab === 'payments' ? <PaymentsPanel /> : null}
       {tab === 'staff' ? <StaffManagerPanel /> : null}
       {tab === 'reports' ? <ReportsPanel /> : null}
+      {tab === 'loyalty' ? <LoyaltyManagerPanel /> : null}
       {tab === 'settings' ? <SettingsPanel /> : null}
     </StaffShell>
   );

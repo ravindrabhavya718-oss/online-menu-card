@@ -100,10 +100,6 @@ export function SettingsPanel() {
         <div>
           <label className="mb-1 block font-semibold">Restaurant Brand Name</label>
           <input value={form.brand_name} onChange={(e) => setForm({ ...form, brand_name: e.target.value })} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
-          <label className="mt-2 flex items-center gap-2 text-[11px] text-[#656058]">
-            <input type="checkbox" checked={form.is_placeholder_brand} onChange={(e) => setForm({ ...form, is_placeholder_brand: e.target.checked })} />
-            Mark as configurable placeholder until final brand name
-          </label>
         </div>
         <div>
           <label className="mb-1 block font-semibold">Tagline</label>

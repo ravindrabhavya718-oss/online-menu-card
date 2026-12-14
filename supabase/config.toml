@@ -50,3 +50,6 @@ verify_jwt = false
 [functions.staff-manage]
 verify_jwt = true
 
+[functions.loyalty-manage]
+verify_jwt = false
+
