@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Gift, Stamp } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../../components/brand/BrandLogo';
@@ -92,26 +92,62 @@ export function CustomerLoyaltyPage() {
   const [card, setCard] = useState<LoyaltyCardResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [cardLoading, setCardLoading] = useState(false);
+  const [stampNotice, setStampNotice] = useState<{ id: string; message: string } | null>(null);
+  const seenStampNoticeIds = useRef(new Set<string>());
+  const previousUserId = useRef<string | null>(null);
   const googleOAuthEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === 'true';
+  const customerUserId = user?.id;
+  const currentCustomerUserId = useRef(customerUserId);
+  currentCustomerUserId.current = customerUserId;
 
-  const loadCard = useCallback(async () => {
-    if (!user) return;
-    setCardLoading(true);
-    const res = await invokeEdgeFunction<LoyaltyCardResponse>('loyalty-manage', { action: 'get_card' });
-    setCardLoading(false);
-    if (res.error) {
-      setFeedback(res.error);
+  const loadCard = useCallback(async (backgroundRefresh = false) => {
+    if (!customerUserId) return;
+    if (!backgroundRefresh) setCardLoading(true);
+    const requestedUserId = customerUserId;
+    const res = await invokeEdgeFunction<LoyaltyCardResponse>('loyalty-manage', {
+      action: backgroundRefresh ? 'refresh_card' : 'get_card',
+    });
+    if (currentCustomerUserId.current !== requestedUserId) return;
+    if (!backgroundRefresh) setCardLoading(false);
+    if (res.error || !res.data) {
+      setFeedback(res.error ?? 'Unable to load the saved loyalty card.');
       return;
     }
-    if (res.data) {
-      setCard(res.data);
-      setFeedback(null);
+    setCard(res.data);
+    setFeedback(null);
+    const newNotice = res.data.notifications.find(
+      (notification) =>
+        notification.notification_type === 'STAMP_AWARDED_CONFIRMATION' &&
+        !notification.is_read &&
+        !seenStampNoticeIds.current.has(notification.id)
+    );
+    if (newNotice) {
+      seenStampNoticeIds.current.add(newNotice.id);
+      setStampNotice({ id: newNotice.id, message: 'You earned 1 RK Rewards stamp!' });
     }
-  }, [user]);
+  }, [customerUserId]);
 
   useEffect(() => {
+    if (previousUserId.current !== customerUserId) {
+      previousUserId.current = customerUserId ?? null;
+      seenStampNoticeIds.current.clear();
+      setCard(null);
+      setStampNotice(null);
+      setFeedback(null);
+    }
+    if (!customerUserId) return;
+
     void loadCard();
-  }, [loadCard]);
+    const refreshVisibleCard = () => {
+      if (document.visibilityState === 'visible') void loadCard(true);
+    };
+    const intervalId = window.setInterval(refreshVisibleCard, 5000);
+    window.addEventListener('focus', refreshVisibleCard);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshVisibleCard);
+    };
+  }, [loadCard, customerUserId]);
 
   const signInWithGoogle = async () => {
     if (!googleOAuthEnabled) {
@@ -174,6 +210,19 @@ export function CustomerLoyaltyPage() {
         ) : (
           <section className="mt-6 space-y-5">
             {feedback ? <p role="status" className="rounded-xl bg-[#C9A45C]/15 p-3 text-xs">{feedback}</p> : null}
+            {stampNotice ? (
+              <div role="status" aria-live="polite" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-900/40 p-3 text-sm font-semibold text-emerald-100">
+                <span>{stampNotice.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setStampNotice(null)}
+                  aria-label="Dismiss stamp notification"
+                  className="shrink-0 text-xs underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ) : null}
             {cardLoading ? <p role="status" className="text-sm text-[#D7D0C4]">Loading your saved loyalty card…</p> : null}
             <p className="text-xs text-[#D7D0C4]">
               {copy.account}: {String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? card?.account?.customer_name ?? 'Customer')}

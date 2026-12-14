@@ -10,8 +10,10 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { StaffShell } from '../../components/layout/StaffShell';
+import { ModalDialog } from '../../components/ui/ModalDialog';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
+import { canAwardLoyaltyStamp } from '../../lib/loyalty';
 import { calculateBillTotals, formatPaise, rupeesToPaise } from '../../lib/money';
 import { buildInvoicePdfBytes } from '../../lib/pdf';
 import { invokeEdgeFunction, supabase } from '../../lib/supabase';
@@ -47,6 +49,10 @@ export function PosBillingPage() {
   const [busy, setBusy] = useState(false);
   const [loyaltyRewardId, setLoyaltyRewardId] = useState('');
   const [loyaltyCustomerId, setLoyaltyCustomerId] = useState('');
+  const [loyaltyCustomerName, setLoyaltyCustomerName] = useState('');
+  const [loyaltyCustomerEmail, setLoyaltyCustomerEmail] = useState('');
+  const [loyaltyStampAwarded, setLoyaltyStampAwarded] = useState(false);
+  const [stampConfirmationOpen, setStampConfirmationOpen] = useState(false);
 
   const loadPosOverview = useCallback(async () => {
     if (!supabase) return;
@@ -80,6 +86,11 @@ export function PosBillingPage() {
     if (!supabase || !sessionId) {
       setSessionOrders([]);
       setActiveBill(null);
+      setLoyaltyCustomerId('');
+      setLoyaltyCustomerName('');
+      setLoyaltyCustomerEmail('');
+      setLoyaltyRewardId('');
+      setLoyaltyStampAwarded(false);
       return;
     }
     const [ordRes, billRes] = await Promise.all([
@@ -101,7 +112,10 @@ export function PosBillingPage() {
     setActiveBill(b);
     const loyaltyRes = await invokeEdgeFunction<{
       customer_user_id: string | null;
+      customer_name: string | null;
+      customer_email: string | null;
       reward_id: string | null;
+      stamp_awarded: boolean;
     }>('loyalty-manage', {
       action: 'get_session_loyalty',
       table_session_id: sessionId,
@@ -109,7 +123,10 @@ export function PosBillingPage() {
     if (loyaltyRes.error) setFeedback(loyaltyRes.error);
     const customerId = loyaltyRes.data?.customer_user_id ?? null;
     setLoyaltyCustomerId(customerId ?? '');
+    setLoyaltyCustomerName(loyaltyRes.data?.customer_name ?? '');
+    setLoyaltyCustomerEmail(loyaltyRes.data?.customer_email ?? '');
     setLoyaltyRewardId(loyaltyRes.data?.reward_id ?? '');
+    setLoyaltyStampAwarded(loyaltyRes.data?.stamp_awarded ?? false);
     if (b && b.outstanding_paise > 0) {
       setPayAmountRupees((b.outstanding_paise / 100).toFixed(2));
     } else {
@@ -131,6 +148,10 @@ export function PosBillingPage() {
         if (selectedSessionId) loadSelectedSession(selectedSessionId);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => {
+        loadPosOverview();
+        if (selectedSessionId) loadSelectedSession(selectedSessionId);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_sessions' }, () => {
         loadPosOverview();
         if (selectedSessionId) loadSelectedSession(selectedSessionId);
       })
@@ -216,25 +237,36 @@ export function PosBillingPage() {
 
   const handleAwardCashierStamp = async () => {
     if (!activeBill || !loyaltyCustomerId) {
-      setFeedback('This table session has no authenticated customer bound to it.');
+      setFeedback('No Google account is linked to this table session. Ask the customer to sign in through Join RK Rewards on the table menu.');
       return;
     }
-    const eligibleOrder = sessionOrders.find((order) => ['SERVED', 'COMPLETED'].includes(order.status));
-    if (!eligibleOrder) {
-      setFeedback('A served or completed order is required before awarding a stamp.');
+    if (!canAwardLoyaltyStamp(activeBill, sessionOrders, true)) {
+      setFeedback('A fully paid bill and a completed order are required before awarding a stamp.');
       return;
     }
+    const eligibleOrder = sessionOrders.find((order) => order.status === 'COMPLETED');
+    if (!eligibleOrder) return;
     setBusy(true);
-    const res = await invokeEdgeFunction('loyalty-manage', {
+    const res = await invokeEdgeFunction<{ result?: { already_processed?: boolean } }>('loyalty-manage', {
       action: 'award_stamp',
       table_session_id: selectedSessionId,
       order_id: eligibleOrder.id,
       bill_id: activeBill.id,
       customer_user_id: loyaltyCustomerId,
-      idempotency_key: `loyalty_${selectedSessionId}`,
     });
     setBusy(false);
-    setFeedback(res.error ?? 'Loyalty stamp awarded and confirmed by the server.');
+    setStampConfirmationOpen(false);
+    if (res.error || !res.data?.result) {
+      setFeedback(res.error ?? 'The loyalty service did not confirm the stamp award.');
+      return;
+    }
+    setLoyaltyStampAwarded(true);
+    setFeedback(
+      res.data.result.already_processed
+        ? 'This table session has already earned its RK Rewards stamp.'
+        : 'You earned 1 RK Rewards stamp!'
+    );
+    await loadSelectedSession(selectedSessionId);
   };
 
   const handleCounterPayment = async (e: React.FormEvent) => {
@@ -362,6 +394,12 @@ export function PosBillingPage() {
       collectedPaise: todaysBills.reduce((s, b) => s + b.amount_paid_paise, 0),
     };
   }, [recentBills]);
+  const billFullyPaid = Boolean(
+    activeBill?.status === 'paid' &&
+      activeBill.outstanding_paise === 0 &&
+      activeBill.amount_paid_paise >= activeBill.grand_total_paise
+  );
+  const stampEligible = canAwardLoyaltyStamp(activeBill, sessionOrders, Boolean(loyaltyCustomerId));
 
   return (
     <StaffShell title="Cashier & POS Billing">
@@ -550,16 +588,22 @@ export function PosBillingPage() {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {loyaltyCustomerId ? (
+                        {stampEligible && !loyaltyStampAwarded ? (
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={handleAwardCashierStamp}
+                            onClick={() => setStampConfirmationOpen(true)}
                             className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-700 px-4 text-xs font-semibold text-emerald-800 disabled:opacity-50"
                           >
                             <Gift className="h-4 w-4" aria-hidden="true" />
-                            Award Stamp
+                            Award Loyalty Stamp
                           </button>
+                        ) : null}
+                        {loyaltyStampAwarded ? (
+                          <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-100 px-4 text-xs font-semibold text-emerald-900">
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                            Loyalty Stamp Awarded
+                          </span>
                         ) : null}
                         {loyaltyRewardId ? (
                           <button
@@ -592,6 +636,25 @@ export function PosBillingPage() {
                         ) : null}
                       </div>
                     </div>
+
+                    {billFullyPaid && !loyaltyCustomerId ? (
+                      <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
+                        No Google account is linked to this table. Ask the customer to open the table menu, choose
+                        {' '}Join RK Rewards, and sign in with Google. A stamp cannot be awarded to an unidentified or
+                        {' '}unlinked customer.
+                      </p>
+                    ) : null}
+                    {billFullyPaid && loyaltyCustomerId && !loyaltyStampAwarded ? (
+                      <p className="rounded-xl border border-[#E4DCCD] bg-[#FAF7F2] p-3 text-xs text-[#656058]">
+                        Google account linked to this table: <strong>{loyaltyCustomerName || 'Verified customer'}</strong>
+                        {loyaltyCustomerEmail ? ` · ${loyaltyCustomerEmail}` : ''}
+                      </p>
+                    ) : null}
+                    {billFullyPaid && loyaltyCustomerId && !loyaltyStampAwarded && !stampEligible ? (
+                      <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                        A completed dining order is required before this linked customer can earn a stamp.
+                      </p>
+                    ) : null}
 
                     {activeBill.outstanding_paise > 0 ? (
                       <form onSubmit={handleCounterPayment} className="space-y-3 rounded-2xl border border-[#E4DCCD] p-4">
@@ -677,6 +740,34 @@ export function PosBillingPage() {
         </div>
       </div>
 
+      <ModalDialog
+        open={stampConfirmationOpen}
+        onClose={() => setStampConfirmationOpen(false)}
+        title="Confirm RK Rewards stamp"
+        lightDismiss={false}
+      >
+        <p className="text-sm leading-relaxed text-[#656058]">
+          Confirm one stamp for {loyaltyCustomerName || 'the Google account linked to this table'}
+          {loyaltyCustomerEmail ? ` (${loyaltyCustomerEmail})` : ''}. This bill and session can earn only one stamp.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => setStampConfirmationOpen(false)}
+            className="min-h-11 rounded-xl border border-[#D8D0C2] px-5 text-sm font-semibold"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleAwardCashierStamp()}
+            className="min-h-11 rounded-xl bg-[#141416] px-5 text-sm font-semibold text-[#E6C98B] disabled:opacity-50"
+          >
+            Confirm Award
+          </button>
+        </div>
+      </ModalDialog>
     </StaffShell>
   );
 }

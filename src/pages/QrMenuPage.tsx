@@ -78,6 +78,7 @@ export function QrMenuPage() {
   const [loading, setLoading] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [guestToken, setGuestToken] = useState<string | null>(null);
+  const [loyaltyLinked, setLoyaltyLinked] = useState<boolean | null>(null);
   const [session, setSession] = useState<TableSession | null>(null);
   const [tableInfo, setTableInfo] = useState<{ table_code: string; display_name: string; section: string } | null>(null);
   const [settings, setSettings] = useState<RestaurantSettings>(DEFAULT_PLACEHOLDER_SETTINGS);
@@ -165,9 +166,20 @@ export function QrMenuPage() {
 
       setGuestToken(qrRes.data.guest_session_token);
       if (user) {
-        await invokeEdgeFunction('loyalty-manage', { action: 'bind_customer' }, {
+        const bindRes = await invokeEdgeFunction('loyalty-manage', { action: 'bind_customer' }, {
           guestSessionToken: qrRes.data.guest_session_token,
         });
+        if (cancelled) return;
+        if (bindRes.error) {
+          setLoyaltyLinked(false);
+          setFeedbackBanner(
+            `Your Google account could not be linked to this table session. No stamp will be awarded to an unlinked account. ${bindRes.error}`
+          );
+        } else {
+          setLoyaltyLinked(true);
+        }
+      } else {
+        setLoyaltyLinked(false);
       }
       setSession(qrRes.data.session);
       setSessionId(qrRes.data.session.id);
@@ -455,7 +467,7 @@ export function QrMenuPage() {
               to={`/loyalty?returnTo=${encodeURIComponent(location.pathname)}`}
               className="rounded-full border border-[#C9A45C]/40 px-3 py-1 text-xs font-semibold text-[#E6C98B]"
             >
-              Loyalty
+              {!user ? 'Join RK Rewards' : loyaltyLinked ? 'RK Rewards · Linked' : 'Link RK Rewards'}
             </Link>
             <span className="rounded-full border border-[#C9A45C]/50 bg-[#C9A45C]/15 px-3 py-1 text-xs font-semibold text-[#E6C98B]">
               {t(language, 'tableLabel')} {tableInfo.table_code}

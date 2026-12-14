@@ -42,6 +42,27 @@ Deno.serve(async (req) => {
           401,
         );
       }
+      const customerMetadata = userData.user.user_metadata ?? {};
+      const customerName = String(
+        customerMetadata.full_name ?? customerMetadata.name ??
+          userData.user.email ?? "Customer",
+      ).trim() || "Customer";
+      const { error: accountError } = await supabase
+        .from("loyalty_accounts")
+        .upsert(
+          {
+            customer_user_id: userData.user.id,
+            customer_name: customerName,
+            email: userData.user.email ?? "",
+          },
+          { onConflict: "customer_user_id" },
+        );
+      if (accountError) {
+        return jsonResponse(
+          { error: "Unable to initialize the Google loyalty account." },
+          500,
+        );
+      }
       const { data: sessionData, error: sessionError } = await supabase
         .from("table_sessions")
         .select("customer_user_id")
@@ -68,7 +89,7 @@ Deno.serve(async (req) => {
         .or(
           `customer_user_id.is.null,customer_user_id.eq.${userData.user.id}`,
         )
-        .in("status", ["open", "bill_requested"])
+        .in("status", ["open", "bill_requested", "settled"])
         .select("id")
         .maybeSingle();
       if (error) return jsonResponse({ error: error.message }, 400);
@@ -81,7 +102,10 @@ Deno.serve(async (req) => {
       return jsonResponse({ bound: true });
     }
 
-    if (action === "get_card" || action === "get_notifications") {
+    if (
+      action === "get_card" || action === "refresh_card" ||
+      action === "get_notifications"
+    ) {
       const authHeader = req.headers.get("Authorization");
       if (!authHeader?.startsWith("Bearer ")) {
         return jsonResponse(
@@ -105,21 +129,23 @@ Deno.serve(async (req) => {
         metadata.full_name ?? metadata.name ?? userData.user.email ??
           "Customer",
       ).trim();
-      const { error: accountError } = await supabase
-        .from("loyalty_accounts")
-        .upsert(
-          {
-            customer_user_id: customerId,
-            customer_name: customerName || "Customer",
-            email: userData.user.email ?? "",
-          },
-          { onConflict: "customer_user_id" },
-        );
-      if (accountError) {
-        return jsonResponse(
-          { error: "Unable to initialize loyalty account." },
-          500,
-        );
+      if (action !== "refresh_card") {
+        const { error: accountError } = await supabase
+          .from("loyalty_accounts")
+          .upsert(
+            {
+              customer_user_id: customerId,
+              customer_name: customerName || "Customer",
+              email: userData.user.email ?? "",
+            },
+            { onConflict: "customer_user_id" },
+          );
+        if (accountError) {
+          return jsonResponse(
+            { error: "Unable to initialize loyalty account." },
+            500,
+          );
+        }
       }
 
       const { data: account, error: accountReadError } = await supabase
@@ -142,7 +168,16 @@ Deno.serve(async (req) => {
       if (cycleReadError) {
         return jsonResponse({ error: "Unable to load loyalty progress." }, 500);
       }
-      if (!activeCycle) {
+      if (!activeCycle && action === "refresh_card") {
+        return jsonResponse(
+          {
+            error:
+              "Saved loyalty progress is unavailable. Reload your loyalty card.",
+          },
+          500,
+        );
+      }
+      if (!activeCycle && action !== "refresh_card") {
         const { data: lastCycle, error: lastCycleError } = await supabase
           .from("loyalty_cycles")
           .select("cycle_number")
@@ -288,12 +323,27 @@ Deno.serve(async (req) => {
       if (sessionError) {
         return jsonResponse({ error: sessionError.message }, 400);
       }
+      if (!session) {
+        return jsonResponse({ error: "Table session not found." }, 404);
+      }
+      const { data: stamp, error: stampError } = await supabase
+        .from("loyalty_stamps")
+        .select("id")
+        .eq("table_session_id", String(body.table_session_id ?? ""))
+        .maybeSingle();
+      if (stampError) {
+        return jsonResponse({ error: stampError.message }, 500);
+      }
       if (!session?.customer_user_id) {
-        return jsonResponse({ customer_user_id: null, reward_id: null });
+        return jsonResponse({
+          customer_user_id: null,
+          reward_id: null,
+          stamp_awarded: Boolean(stamp),
+        });
       }
       const { data: account, error: accountError } = await supabase
         .from("loyalty_accounts")
-        .select("id")
+        .select("id, customer_name, email")
         .eq("customer_user_id", session.customer_user_id)
         .maybeSingle();
       if (accountError) {
@@ -302,7 +352,10 @@ Deno.serve(async (req) => {
       if (!account) {
         return jsonResponse({
           customer_user_id: session.customer_user_id,
+          customer_name: null,
+          customer_email: null,
           reward_id: null,
+          stamp_awarded: Boolean(stamp),
         });
       }
       const { data: reward, error: rewardError } = await supabase
@@ -316,27 +369,31 @@ Deno.serve(async (req) => {
       if (rewardError) return jsonResponse({ error: rewardError.message }, 400);
       return jsonResponse({
         customer_user_id: session.customer_user_id,
+        customer_name: account.customer_name,
+        customer_email: account.email,
         reward_id: reward?.id ?? null,
+        stamp_awarded: Boolean(stamp),
       });
     }
 
     if (action === "award_stamp") {
       if (
-        !["owner", "manager", "waiter", "cashier"].includes(staff.role_code)
+        !["owner", "manager", "cashier"].includes(staff.role_code)
       ) {
         return jsonResponse({
           error: "Not authorized to award loyalty stamps.",
         }, 403);
       }
-      const { data, error } = await supabase.rpc("award_loyalty_stamp", {
-        p_table_session_id: String(body.table_session_id ?? ""),
-        p_order_id: String(body.order_id ?? ""),
-        p_bill_id: String(body.bill_id ?? ""),
-        p_customer_user_id: String(body.customer_user_id ?? ""),
-        p_actor_id: staff.id,
-        p_idempotency_key: String(body.idempotency_key ?? "").trim() ||
-          `stamp_${body.table_session_id}_${staff.id}`,
-      });
+      const { data, error } = await supabase.rpc(
+        "award_loyalty_stamp_after_payment",
+        {
+          p_table_session_id: String(body.table_session_id ?? ""),
+          p_order_id: String(body.order_id ?? ""),
+          p_bill_id: String(body.bill_id ?? ""),
+          p_customer_user_id: String(body.customer_user_id ?? ""),
+          p_actor_id: staff.id,
+        },
+      );
       if (error) return jsonResponse({ error: error.message }, 400);
       return jsonResponse({ result: data });
     }

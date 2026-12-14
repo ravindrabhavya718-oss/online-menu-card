@@ -83,6 +83,8 @@ supabase functions deploy staff-manage
 supabase functions deploy loyalty-manage
 ```
 
+For the customer stamp workflow, apply migrations with `supabase db push` and deploy the updated `loyalty-manage` function in the same release. The server now requires a Google-linked session, a completed order included in the bill, and a fully paid invoice before a cashier award can succeed.
+
 Configure Razorpay Webhook URL to:
 `https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/razorpay-webhook`
 Subscribe to `payment.captured` and `payment.failed`.
@@ -101,3 +103,5 @@ Table QR links use the deployed site origin and the configured app base path. Re
 - [ ] Confirm RK RESTAURANT – Since 1971 branding and owner-provided address, phone, logo, and tax details.
 - [ ] Verify tax rate, inclusive/exclusive setting, and registration ID with your accountant.
 - [ ] Test live Razorpay checkout & webhook signature verification in test mode before switching to live keys.
+- [ ] With Google OAuth configured, link a test customer to an active table, fully pay its bill, confirm one cashier-awarded stamp, and verify the loyalty card refreshes and duplicate attempts do not add another stamp.
+- [ ] Confirm the sixth valid stamp unlocks the owner-configured reward and that the stamp and cashier action appear in loyalty history and audit logs.
