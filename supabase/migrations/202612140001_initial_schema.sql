@@ -1,5 +1,5 @@
 -- ============================================================================
--- Migration 0001: Initial Schema for AURUM TABLE Dine-In Restaurant OS
+-- Migration 0001: Initial Schema for RK RESTAURANT – Since 1971
 -- Monetary rule: ALL currency amounts stored in integer paise (1 INR = 100 paise)
 -- ============================================================================
 
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 CREATE TABLE IF NOT EXISTS public.restaurant_settings (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   singleton_key BOOLEAN NOT NULL UNIQUE DEFAULT TRUE CHECK (singleton_key = TRUE),
-  brand_name TEXT NOT NULL DEFAULT 'AURUM TABLE',
+  brand_name TEXT NOT NULL DEFAULT 'RK RESTAURANT – Since 1971',
   is_placeholder_brand BOOLEAN NOT NULL DEFAULT TRUE,
   tagline TEXT NOT NULL DEFAULT 'Contemporary Fine Dining',
   address TEXT NOT NULL DEFAULT '',
@@ -64,14 +64,13 @@ CREATE TABLE IF NOT EXISTS public.restaurant_settings (
   service_charge_bps INTEGER NOT NULL DEFAULT 0 CHECK (service_charge_bps >= 0 AND service_charge_bps <= 3000),
   invoice_prefix TEXT NOT NULL DEFAULT 'INV',
   invoice_footer TEXT NOT NULL DEFAULT 'Thank you for dining with us.',
-  receipt_format TEXT NOT NULL DEFAULT '80mm' CHECK (receipt_format IN ('58mm', '80mm', 'a4')),
+  receipt_format TEXT NOT NULL DEFAULT 'digital' CHECK (receipt_format IN ('digital')),
   logo_url TEXT NOT NULL DEFAULT '',
   primary_color TEXT NOT NULL DEFAULT '#C9A45C',
   supported_languages TEXT[] NOT NULL DEFAULT ARRAY['en', 'te', 'hi'],
   default_language TEXT NOT NULL DEFAULT 'en' CHECK (default_language IN ('en', 'te', 'hi')),
   razorpay_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   ai_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  thermal_bridge_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

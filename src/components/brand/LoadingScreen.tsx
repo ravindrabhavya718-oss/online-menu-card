@@ -5,7 +5,7 @@ interface LoadingScreenProps {
   brandName?: string;
 }
 
-export function LoadingScreen({ message = 'Preparing dining experience...', brandName = 'AURUM TABLE' }: LoadingScreenProps) {
+export function LoadingScreen({ message = 'Preparing dining experience...', brandName = 'RK RESTAURANT – Since 1971' }: LoadingScreenProps) {
   return (
     <div
       className="flex min-h-svh flex-col items-center justify-center bg-[#141416] px-6 text-[#FAF7F2]"

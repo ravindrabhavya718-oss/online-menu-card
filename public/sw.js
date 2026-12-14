@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'aurum-static-v1';
+const CACHE_VERSION = 'rk-restaurant-static-v1';
 const STATIC_ASSETS = [
   '/',
   '/offline.html',

@@ -33,7 +33,7 @@ export function InstallPromptBanner() {
       className="no-print fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-[#C9A45C]/40 bg-[#141416] px-4 py-3 text-[#FAF7F2] shadow-2xl"
     >
       <div className="min-w-0">
-        <p className="text-sm font-semibold text-[#E6C98B]">Install AURUM TABLE</p>
+        <p className="text-sm font-semibold text-[#E6C98B]">Install RK RESTAURANT</p>
         <p className="truncate text-xs text-[#D7D0C4]">Quick access on your device home screen</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">

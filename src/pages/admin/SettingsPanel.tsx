@@ -3,7 +3,7 @@ import { Save } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { DEFAULT_PLACEHOLDER_SETTINGS } from '../../lib/menuData';
 import { supabase } from '../../lib/supabase';
-import type { ReceiptFormat, RestaurantSettings } from '../../types/domain';
+import type { RestaurantSettings } from '../../types/domain';
 
 export function SettingsPanel() {
   const { profile } = useAuth();
@@ -59,10 +59,8 @@ export function SettingsPanel() {
         service_charge_bps: serviceBps,
         invoice_prefix: form.invoice_prefix.trim() || 'INV',
         invoice_footer: form.invoice_footer.trim(),
-        receipt_format: form.receipt_format,
         razorpay_enabled: form.razorpay_enabled,
         ai_enabled: form.ai_enabled,
-        thermal_bridge_enabled: form.thermal_bridge_enabled,
       })
       .eq('id', form.id);
 
@@ -112,7 +110,7 @@ export function SettingsPanel() {
           <input value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1 block font-semibold">Restaurant Address (printed on invoices)</label>
+          <label className="mb-1 block font-semibold">Restaurant Address (shown on digital invoices)</label>
           <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="Leave blank until owner provides official address" className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
         </div>
         <div>
@@ -153,14 +151,6 @@ export function SettingsPanel() {
           <label className="mb-1 block font-semibold">Tax Registration Number</label>
           <input value={form.tax_registration_number} onChange={(e) => setForm({ ...form, tax_registration_number: e.target.value })} placeholder="Owner/accountant verified ID" className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
         </div>
-        <div>
-          <label className="mb-1 block font-semibold">Default Receipt Format</label>
-          <select value={form.receipt_format} onChange={(e) => setForm({ ...form, receipt_format: e.target.value as ReceiptFormat })} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3">
-            <option value="58mm">58mm Thermal</option>
-            <option value="80mm">80mm Thermal</option>
-            <option value="a4">A4 Invoice</option>
-          </select>
-        </div>
         <div className="sm:col-span-3">
           <label className="mb-1 block font-semibold">Invoice Footer</label>
           <input value={form.invoice_footer} onChange={(e) => setForm({ ...form, invoice_footer: e.target.value })} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
@@ -175,10 +165,6 @@ export function SettingsPanel() {
         <label className="flex items-center gap-2 font-semibold">
           <input type="checkbox" checked={form.ai_enabled} onChange={(e) => setForm({ ...form, ai_enabled: e.target.checked })} />
           Optional AI Culinary Assistant Enabled
-        </label>
-        <label className="flex items-center gap-2 font-semibold">
-          <input type="checkbox" checked={form.thermal_bridge_enabled} onChange={(e) => setForm({ ...form, thermal_bridge_enabled: e.target.checked })} />
-          ESC/POS Thermal Bridge Enabled
         </label>
       </section>
 

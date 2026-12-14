@@ -21,7 +21,7 @@ export function buildInvoicePdfBytes(bill: Bill): Uint8Array {
   const snap = bill.restaurant_snapshot ?? {};
   const isDuplicate = bill.reprint_count > 0;
   const lines: string[] = [
-    `${snap.brand_name || 'AURUM TABLE'} ${isDuplicate ? '[DUPLICATE COPY]' : ''}`.trim(),
+    `${snap.brand_name || 'RK RESTAURANT - Since 1971'} ${isDuplicate ? '[DUPLICATE COPY]' : ''}`.trim(),
     snap.address ? `Address: ${snap.address}` : 'Address: Not configured',
     snap.phone ? `Phone: ${snap.phone}` : '',
     snap.tax_registration_number

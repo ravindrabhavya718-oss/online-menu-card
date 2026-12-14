@@ -18,7 +18,7 @@ export interface PublishedMenuBundle {
 
 export const DEFAULT_PLACEHOLDER_SETTINGS: RestaurantSettings = {
   id: 'unconfigured',
-  brand_name: (import.meta.env.VITE_DEFAULT_BRAND_NAME as string | undefined) || 'AURUM TABLE',
+  brand_name: (import.meta.env.VITE_DEFAULT_BRAND_NAME as string | undefined) || 'RK RESTAURANT – Since 1971',
   is_placeholder_brand: true,
   tagline: 'Contemporary Fine Dining (Configurable Brand Placeholder)',
   address: '',
@@ -35,14 +35,12 @@ export const DEFAULT_PLACEHOLDER_SETTINGS: RestaurantSettings = {
   service_charge_bps: 0,
   invoice_prefix: 'INV',
   invoice_footer: 'Thank you for dining with us.',
-  receipt_format: '80mm',
   logo_url: '',
   primary_color: '#C9A45C',
   supported_languages: ['en', 'te', 'hi'],
   default_language: 'en',
   razorpay_enabled: false,
   ai_enabled: false,
-  thermal_bridge_enabled: false,
 };
 
 interface RawTranslation {

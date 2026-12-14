@@ -34,7 +34,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
-      const raw = localStorage.getItem(`aurum_cart_${sessionId}`);
+      const raw = localStorage.getItem(`rk_restaurant_cart_${sessionId}`);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) setItems(parsed);
@@ -49,7 +49,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!sessionId) return;
     try {
-      localStorage.setItem(`aurum_cart_${sessionId}`, JSON.stringify(items));
+      localStorage.setItem(`rk_restaurant_cart_${sessionId}`, JSON.stringify(items));
     } catch {
       // Ignore storage quota errors
     }
@@ -84,7 +84,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems([]);
     if (sessionId) {
       try {
-        localStorage.removeItem(`aurum_cart_${sessionId}`);
+        localStorage.removeItem(`rk_restaurant_cart_${sessionId}`);
       } catch {
         // Ignore
       }

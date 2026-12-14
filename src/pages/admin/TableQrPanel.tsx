@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Printer, QrCode, RefreshCw } from 'lucide-react';
+import { Copy, Download, Package, QrCode, RefreshCw } from 'lucide-react';
+import JSZip from 'jszip';
 import { BrandLogo } from '../../components/brand/BrandLogo';
-import { buildTableMenuUrl, generateQrDataUrl } from '../../lib/qr';
+import { buildTableMenuUrl, generateQrDataUrl, generateQrSvgString } from '../../lib/qr';
 import { invokeEdgeFunction, supabase } from '../../lib/supabase';
 import type { DiningTable } from '../../types/domain';
 
@@ -73,6 +74,47 @@ export function TableQrPanel() {
     setFeedback(`New opaque QR token issued for ${table.table_code}; previous token revoked.`);
   };
 
+  const handleCopyUrl = async () => {
+    if (!generatedCard) return;
+    await navigator.clipboard.writeText(generatedCard.menuUrl);
+    setFeedback('Customer QR menu URL copied.');
+  };
+
+  const downloadSvg = async () => {
+    if (!generatedCard) return;
+    const svg = await generateQrSvgString(generatedCard.menuUrl);
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `QR-${generatedCard.table.table_code}.svg`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const downloadAllQrCodes = async () => {
+    if (!supabase || tables.length === 0) return;
+    const zip = new JSZip();
+    for (const table of tables.filter((item) => item.is_active)) {
+      const res = await invokeEdgeFunction<{ raw_token: string }>('validate-qr', {
+        action: 'rotate_qr',
+        table_id: table.id,
+      });
+      if (res.error || !res.data) continue;
+      const menuUrl = buildTableMenuUrl(res.data.raw_token);
+      zip.file(`${table.table_code}-menu-url.txt`, menuUrl);
+      zip.file(`${table.table_code}.svg`, await generateQrSvgString(menuUrl));
+      zip.file(`${table.table_code}.png`, await (await fetch(await generateQrDataUrl(menuUrl))).arrayBuffer());
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'RK-RESTAURANT-table-QR-codes.zip';
+    link.click();
+    URL.revokeObjectURL(url);
+    setFeedback('All active table QR codes downloaded as a ZIP archive.');
+  };
+
   return (
     <div className="space-y-6">
       <div className="no-print space-y-6">
@@ -88,6 +130,16 @@ export function TableQrPanel() {
             {feedback}
           </div>
         ) : null}
+
+        <button
+          type="button"
+          onClick={downloadAllQrCodes}
+          disabled={tables.filter((table) => table.is_active).length === 0}
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#141416] bg-white px-4 text-xs font-semibold disabled:opacity-50"
+        >
+          <Package className="h-4 w-4" aria-hidden="true" />
+          Download All Active QR Codes as ZIP
+        </button>
 
         <form onSubmit={handleCreateTable} className="grid gap-3 rounded-2xl border border-[#E4DCCD] bg-white p-4 sm:grid-cols-5">
           <input
@@ -193,13 +245,13 @@ export function TableQrPanel() {
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               Download PNG
             </a>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#C9A45C]/50 px-4 text-xs font-semibold text-[#E6C98B]"
-            >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              Print Card
+            <button type="button" onClick={downloadSvg} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#C9A45C]/50 px-4 text-xs font-semibold text-[#E6C98B]">
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Download SVG
+            </button>
+            <button type="button" onClick={handleCopyUrl} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#C9A45C]/50 px-4 text-xs font-semibold text-[#E6C98B]">
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              Copy URL
             </button>
           </div>
           <p className="no-print mt-3 inline-flex items-center gap-1 break-all text-[10px] text-[#8E887E]">

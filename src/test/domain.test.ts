@@ -79,7 +79,7 @@ describe('Server/Client PDF Invoice Generation', () => {
     table_id: 't-1',
     status: 'paid',
     restaurant_snapshot: {
-      brand_name: 'AURUM TABLE',
+      brand_name: 'RK RESTAURANT – Since 1971',
       invoice_footer: 'Thank you for dining.',
       currency_symbol: '₹',
     },

@@ -7,7 +7,7 @@ interface LanguageContextValue {
   setLanguage: (lang: Language) => void;
 }
 
-const STORAGE_KEY = 'aurum_preferred_language';
+const STORAGE_KEY = 'rk_restaurant_preferred_language';
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {

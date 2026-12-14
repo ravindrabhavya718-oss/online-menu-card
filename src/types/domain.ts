@@ -42,8 +42,6 @@ export type PaymentChannel = 'online' | 'counter';
 
 export type PaymentMethod = 'upi' | 'razorpay' | 'cash' | 'counter_upi' | 'pos_card';
 
-export type ReceiptFormat = '58mm' | '80mm' | 'a4';
-
 export interface RestaurantSettings {
   id: string;
   brand_name: string;
@@ -63,14 +61,12 @@ export interface RestaurantSettings {
   service_charge_bps: number;
   invoice_prefix: string;
   invoice_footer: string;
-  receipt_format: ReceiptFormat;
   logo_url: string;
   primary_color: string;
   supported_languages: Language[];
   default_language: Language;
   razorpay_enabled: boolean;
   ai_enabled: boolean;
-  thermal_bridge_enabled: boolean;
 }
 
 export interface KitchenStation {

@@ -4,13 +4,11 @@ import {
   CreditCard,
   FileDown,
   Lock,
-  Printer,
   Receipt,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
 import { StaffShell } from '../../components/layout/StaffShell';
-import { ReceiptView } from '../../components/receipt/ReceiptView';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { useAuth } from '../../context/AuthContext';
 import { calculateBillTotals, formatPaise, rupeesToPaise } from '../../lib/money';
@@ -22,7 +20,6 @@ import type {
   DiningTable,
   Order,
   PaymentMethod,
-  ReceiptFormat,
   RestaurantSettings,
   TableSession,
 } from '../../types/domain';
@@ -45,7 +42,6 @@ export function PosBillingPage() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>('cash');
   const [payAmountRupees, setPayAmountRupees] = useState('');
   const [payReference, setPayReference] = useState('');
-  const [printFormat, setPrintFormat] = useState<ReceiptFormat>('80mm');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -68,7 +64,6 @@ export function PosBillingPage() {
     if (setRes.data) {
       const s = setRes.data as RestaurantSettings;
       setSettings(s);
-      setPrintFormat(s.receipt_format);
     }
     if (sessRes.data) {
       setSessions(sessRes.data as SessionRow[]);
@@ -247,16 +242,6 @@ export function PosBillingPage() {
     await loadPosOverview();
   };
 
-  const handlePrintReceipt = async () => {
-    if (!activeBill) return;
-    await invokeEdgeFunction('thermal-print', {
-      bill_id: activeBill.id,
-      format: printFormat,
-      is_reprint: activeBill.reprint_count > 0,
-    });
-    await loadSelectedSession(selectedSessionId);
-    window.print();
-  };
 
   const handleDownloadPdf = async (bill: Bill) => {
     const res = await invokeEdgeFunction<Blob>('generate-invoice-pdf', { bill_id: bill.id });
@@ -324,7 +309,7 @@ export function PosBillingPage() {
           <div>
             <h1 className="font-display text-3xl font-semibold">POS Terminal & Settlement</h1>
             <p className="text-xs text-[#656058]">
-              Consolidate table orders, generate immutable invoices, accept split/partial payments, and print receipts.
+              Consolidate table orders, generate immutable digital invoices, and accept split/partial payments.
             </p>
           </div>
           <div className="flex gap-3 text-xs">
@@ -504,24 +489,6 @@ export function PosBillingPage() {
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <select
-                          aria-label="Receipt print format"
-                          value={printFormat}
-                          onChange={(e) => setPrintFormat(e.target.value as ReceiptFormat)}
-                          className="min-h-10 rounded-xl border border-[#E4DCCD] bg-white px-3 text-xs font-semibold"
-                        >
-                          <option value="58mm">58mm Thermal</option>
-                          <option value="80mm">80mm Thermal</option>
-                          <option value="a4">A4 Invoice</option>
-                        </select>
-                        <button
-                          type="button"
-                          onClick={handlePrintReceipt}
-                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[#141416] px-4 text-xs font-semibold text-[#E6C98B]"
-                        >
-                          <Printer className="h-4 w-4" aria-hidden="true" />
-                          {activeBill.reprint_count > 0 ? 'Reprint Copy' : 'Print'}
-                        </button>
                         <button
                           type="button"
                           onClick={() => handleDownloadPdf(activeBill)}
@@ -627,12 +594,6 @@ export function PosBillingPage() {
         </div>
       </div>
 
-      {/* Print-ready Receipt Container */}
-      {activeBill ? (
-        <div className="mt-8">
-          <ReceiptView bill={activeBill} format={printFormat} />
-        </div>
-      ) : null}
     </StaffShell>
   );
 }

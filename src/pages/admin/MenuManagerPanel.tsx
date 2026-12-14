@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Eye, Plus, Sparkles, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Download, Eye, Plus, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import { DietaryBadge } from '../../components/ui/DietaryBadge';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { useAuth } from '../../context/AuthContext';
@@ -15,6 +15,8 @@ export function MenuManagerPanel() {
   const [stations, setStations] = useState<KitchenStation[]>([]);
   const [pendingTranslations, setPendingTranslations] = useState<MenuTranslationRecord[]>([]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [menuSearch, setMenuSearch] = useState('');
+  const [menuFilter, setMenuFilter] = useState<'all' | 'available' | 'disabled' | 'archived'>('all');
 
   // New Category form
   const [catSlug, setCatSlug] = useState('');
@@ -252,6 +254,187 @@ export function MenuManagerPanel() {
     await loadAll();
   };
 
+  const handleCategoryMove = async (category: Category, direction: -1 | 1) => {
+    if (!supabase) return;
+    const ordered = [...categories].sort((a, b) => a.sort_order - b.sort_order);
+    const index = ordered.findIndex((item) => item.id === category.id);
+    const swapIndex = index + direction;
+    if (swapIndex < 0 || swapIndex >= ordered.length) return;
+    await supabase.from('categories').update({ sort_order: ordered[swapIndex].sort_order }).eq('id', category.id);
+    await supabase.from('categories').update({ sort_order: category.sort_order }).eq('id', ordered[swapIndex].id);
+    await loadAll();
+  };
+
+  const handleDeleteCategory = async (category: Category) => {
+    if (!supabase) return;
+    if (items.some((item) => item.category_id === category.id)) {
+      setFeedback('Move or archive all dishes in this category before deleting it.');
+      return;
+    }
+    if (!window.confirm(`Delete category "${category.titles.en}"?`)) return;
+    const { error } = await supabase.from('categories').delete().eq('id', category.id);
+    setFeedback(error?.message ?? 'Category deleted.');
+    await loadAll();
+  };
+
+  const handleEditCategory = async (category: Category) => {
+    if (!supabase) return;
+    const nextName = window.prompt('Category name (English)', category.titles.en ?? '');
+    if (!nextName?.trim()) return;
+    const { error: transError } = await supabase
+      .from('menu_translations')
+      .upsert({
+        entity_type: 'category',
+        entity_id: category.id,
+        language_code: 'en',
+        title: nextName.trim(),
+        description: '',
+        translation_status: 'approved',
+      }, { onConflict: 'entity_type,entity_id,language_code' });
+    setFeedback(transError?.message ?? 'Category updated.');
+    await loadAll();
+  };
+
+  const handleMoveDish = async (dish: MenuItem, direction: -1 | 1) => {
+    if (!supabase) return;
+    const ordered = items
+      .filter((item) => item.category_id === dish.category_id)
+      .sort((a, b) => a.sort_order - b.sort_order);
+    const index = ordered.findIndex((item) => item.id === dish.id);
+    const swapIndex = index + direction;
+    if (swapIndex < 0 || swapIndex >= ordered.length) return;
+    await supabase.from('menu_items').update({ sort_order: ordered[swapIndex].sort_order }).eq('id', dish.id);
+    await supabase.from('menu_items').update({ sort_order: dish.sort_order }).eq('id', ordered[swapIndex].id);
+    await loadAll();
+  };
+
+  const parseCsv = (text: string): string[][] => {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let value = '';
+    let quoted = false;
+    for (let index = 0; index < text.length; index += 1) {
+      const char = text[index];
+      if (char === '"') {
+        if (quoted && text[index + 1] === '"') {
+          value += '"';
+          index += 1;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (char === ',' && !quoted) {
+        row.push(value.trim());
+        value = '';
+      } else if ((char === '\n' || char === '\r') && !quoted) {
+        if (char === '\r' && text[index + 1] === '\n') index += 1;
+        row.push(value.trim());
+        if (row.some((cell) => cell.length > 0)) rows.push(row);
+        row = [];
+        value = '';
+      } else {
+        value += char;
+      }
+    }
+    row.push(value.trim());
+    if (row.some((cell) => cell.length > 0)) rows.push(row);
+    return rows;
+  };
+
+  const handleCsvImport = async (file: File) => {
+    if (!supabase) return;
+    const text = await file.text();
+    const rows = parseCsv(text);
+    if (rows.length < 2) {
+      setFeedback('The CSV is empty or missing menu rows.');
+      return;
+    }
+    const headers = rows[0].map((header) => header.toLowerCase().replace(/\s+/g, '_'));
+    const required = ['category', 'item_name', 'price', 'food_type', 'is_available'];
+    if (!required.every((header) => headers.includes(header))) {
+      setFeedback('CSV headers do not match the download template.');
+      return;
+    }
+    let imported = 0;
+    let skipped = 0;
+    for (const row of rows.slice(1)) {
+      const record = Object.fromEntries(headers.map((header, index) => [header, row[index] ?? '']));
+      const categoryName = record.category?.trim();
+      const itemName = record.item_name?.trim();
+      const priceRupees = Number.parseFloat(record.price ?? '');
+      if (!categoryName || !itemName || !Number.isFinite(priceRupees) || priceRupees < 0) {
+        skipped += 1;
+        continue;
+      }
+      const slug = categoryName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `category-${categories.length + imported + 1}`;
+      let category = categories.find((item) => item.slug === slug);
+      if (!category) {
+        const { data: created, error } = await supabase
+          .from('categories')
+          .insert({ slug, sort_order: categories.length + 1, is_active: true })
+          .select()
+          .single();
+        if (error || !created) {
+          skipped += 1;
+          continue;
+        }
+        await supabase.from('menu_translations').insert({
+          entity_type: 'category',
+          entity_id: created.id,
+          language_code: 'en',
+          title: categoryName,
+          description: '',
+          translation_status: 'approved',
+        });
+        category = { id: created.id, slug, sort_order: categories.length + 1, is_active: true, titles: { en: categoryName }, descriptions: { en: '' } };
+      }
+      const foodType = ['veg', 'non_veg', 'vegan', 'egg'].includes(record.food_type)
+        ? record.food_type
+        : 'veg';
+      const isAvailable = !['false', '0', 'no', 'disabled'].includes(record.is_available?.toLowerCase());
+      const sku = `RK-${String(items.length + imported + 1).padStart(4, '0')}`;
+      const { data: createdItem, error } = await supabase
+        .from('menu_items')
+        .insert({
+          category_id: category.id,
+          sku,
+          price_paise: rupeesToPaise(priceRupees.toFixed(2)),
+          dietary_type: foodType,
+          allergens: [],
+          ingredients: [],
+          is_available: isAvailable,
+          is_popular: false,
+          sort_order: items.length + imported + 1,
+        })
+        .select()
+        .single();
+      if (error || !createdItem) {
+        skipped += 1;
+        continue;
+      }
+      await supabase.from('menu_translations').insert({
+        entity_type: 'menu_item',
+        entity_id: createdItem.id,
+        language_code: 'en',
+        title: itemName,
+        description: record.description?.trim() ?? '',
+        translation_status: 'approved',
+      });
+      if (record.image_path?.trim()) {
+        await supabase.from('menu_item_images').insert({
+          menu_item_id: createdItem.id,
+          storage_path: record.image_path.trim(),
+          public_url: record.image_path.trim(),
+          alt_text: itemName,
+          is_primary: true,
+          sort_order: 0,
+        });
+      }
+      imported += 1;
+    }
+    setFeedback(`CSV import complete: ${imported} item(s) imported, ${skipped} incomplete or invalid row(s) skipped.`);
+    await loadAll();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -284,6 +467,37 @@ export function MenuManagerPanel() {
           {feedback}
         </div>
       ) : null}
+
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#E4DCCD] bg-white p-3">
+        <label className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#656058]" aria-hidden="true" />
+          <input
+            value={menuSearch}
+            onChange={(event) => setMenuSearch(event.target.value)}
+            placeholder="Search menu items..."
+            className="min-h-10 w-full rounded-xl border border-[#E4DCCD] pl-9 pr-3 text-xs"
+          />
+        </label>
+        <select value={menuFilter} onChange={(event) => setMenuFilter(event.target.value as typeof menuFilter)} className="min-h-10 rounded-xl border border-[#E4DCCD] px-3 text-xs">
+          <option value="all">All items</option>
+          <option value="available">Available</option>
+          <option value="disabled">Disabled</option>
+          <option value="archived">Archived</option>
+        </select>
+        <a href="/menu-import-template.csv" download className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#141416] px-3 text-xs font-semibold">
+          <Download className="h-4 w-4" aria-hidden="true" />
+          CSV Template
+        </a>
+        <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#141416] px-3 text-xs font-semibold text-[#E6C98B]">
+          <Upload className="h-4 w-4" aria-hidden="true" />
+          Import CSV
+          <input type="file" accept=".csv,text/csv" className="visually-hidden" onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) void handleCsvImport(file);
+            event.target.value = '';
+          }} />
+        </label>
+      </div>
 
       {/* Pending AI Translation Approval Queue */}
       {pendingTranslations.length > 0 ? (
@@ -359,6 +573,25 @@ export function MenuManagerPanel() {
         </button>
       </form>
 
+      {categories.length > 0 ? (
+        <section className="rounded-2xl border border-[#E4DCCD] bg-white p-4">
+          <h3 className="mb-3 text-sm font-bold">Categories</h3>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {[...categories].sort((a, b) => a.sort_order - b.sort_order).map((category) => (
+              <div key={category.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#E4DCCD] p-3 text-xs">
+                <span className="font-semibold">{category.titles.en}</span>
+                <div className="flex gap-1">
+                  <button type="button" title="Edit category" onClick={() => handleEditCategory(category)} className="rounded border border-[#E4DCCD] px-2 py-1">Edit</button>
+                  <button type="button" title="Move category up" onClick={() => handleCategoryMove(category, -1)} className="rounded border border-[#E4DCCD] p-1.5"><ArrowUp className="h-3 w-3" /></button>
+                  <button type="button" title="Move category down" onClick={() => handleCategoryMove(category, 1)} className="rounded border border-[#E4DCCD] p-1.5"><ArrowDown className="h-3 w-3" /></button>
+                  <button type="button" title="Delete category" onClick={() => handleDeleteCategory(category)} className="rounded border border-rose-200 p-1.5 text-rose-700"><Trash2 className="h-3 w-3" /></button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       {/* Dishes Table */}
       <div tabIndex={0} role="region" aria-label="Menu items" className="table-wrapper rounded-2xl border border-[#E4DCCD] bg-white">
         <table className="w-full border-collapse text-left text-xs">
@@ -373,7 +606,14 @@ export function MenuManagerPanel() {
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F2ECE1]">
-            {items.map((dish) => (
+            {items.filter((dish) => {
+              const searchable = `${dish.titles.en} ${dish.titles.te ?? ''} ${dish.titles.hi ?? ''} ${dish.sku}`.toLowerCase();
+              if (menuSearch && !searchable.includes(menuSearch.toLowerCase())) return false;
+              if (menuFilter === 'available') return dish.is_available && !dish.is_archived;
+              if (menuFilter === 'disabled') return !dish.is_available && !dish.is_archived;
+              if (menuFilter === 'archived') return dish.is_archived;
+              return true;
+            }).map((dish) => (
               <tr key={dish.id} className={dish.is_archived ? 'opacity-50' : ''}>
                 <td className="px-4 py-3 font-semibold">
                   <div>{dish.titles.en}</div>
@@ -401,6 +641,8 @@ export function MenuManagerPanel() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1.5">
+                    <button type="button" title="Move dish up" onClick={() => handleMoveDish(dish, -1)} className="rounded-lg border border-[#E4DCCD] px-2 py-1"><ArrowUp className="h-3 w-3" /></button>
+                    <button type="button" title="Move dish down" onClick={() => handleMoveDish(dish, 1)} className="rounded-lg border border-[#E4DCCD] px-2 py-1"><ArrowDown className="h-3 w-3" /></button>
                     <button
                       type="button"
                       onClick={() => openEditDish(dish)}

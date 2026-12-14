@@ -75,30 +75,3 @@ dialog::backdrop {
   container-type: inline-size;
 }
 
-/* Print styles for A4, 80mm, and 58mm thermal receipts */
-@media print {
-  body {
-    background: #fff !important;
-    color: #000 !important;
-  }
-  .no-print {
-    display: none !important;
-  }
-  .print-only {
-    display: block !important;
-  }
-  .receipt-58mm {
-    width: 58mm !important;
-    font-size: 10px !important;
-    padding: 2mm !important;
-  }
-  .receipt-80mm {
-    width: 80mm !important;
-    font-size: 11px !important;
-    padding: 3mm !important;
-  }
-  .invoice-a4 {
-    width: 210mm !important;
-    padding: 12mm !important;
-  }
-}

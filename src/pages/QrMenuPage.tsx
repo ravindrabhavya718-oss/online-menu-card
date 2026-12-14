@@ -780,7 +780,7 @@ export function QrMenuPage() {
                   </p>
                 ) : null}
 
-                <ReceiptView bill={bill} format="a4" />
+                <ReceiptView bill={bill} />
               </div>
             )}
           </section>

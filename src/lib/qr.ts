@@ -28,5 +28,6 @@ export function buildTableMenuUrl(rawToken: string): string {
   const base =
     (import.meta.env.VITE_APP_URL as string | undefined)?.replace(/\/$/, '') ||
     (typeof window !== 'undefined' ? window.location.origin : 'https://localhost:5173');
-  return `${base}/m/${encodeURIComponent(rawToken)}`;
+  const appPath = (import.meta.env.BASE_URL as string | undefined) ?? '/';
+  return `${base}${appPath === '/' ? '' : appPath.replace(/\/$/, '')}/m/${encodeURIComponent(rawToken)}`;
 }

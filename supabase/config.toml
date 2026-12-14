@@ -1,4 +1,4 @@
-project_id = "aurum-table-suite"
+project_id = "rk-restaurant"
 
 [api]
 enabled = true
@@ -50,5 +50,3 @@ verify_jwt = false
 [functions.staff-manage]
 verify_jwt = true
 
-[functions.thermal-print]
-verify_jwt = true

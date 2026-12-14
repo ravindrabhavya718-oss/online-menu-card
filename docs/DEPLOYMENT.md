@@ -28,9 +28,7 @@ Optional integrations:
 ```bash
 supabase secrets set \
   AI_API_KEY="xxx" \
-  AI_API_ENDPOINT="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent" \
-  THERMAL_PRINTER_BRIDGE_URL="https://local-bridge.example/print" \
-  THERMAL_PRINTER_BRIDGE_TOKEN="xxx"
+  AI_API_ENDPOINT="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
 ```
 
 ## 4. Deploy Edge Functions
@@ -44,7 +42,6 @@ supabase functions deploy razorpay-webhook
 supabase functions deploy generate-invoice-pdf
 supabase functions deploy ai-assistant
 supabase functions deploy staff-manage
-supabase functions deploy thermal-print
 ```
 
 Configure Razorpay Webhook URL to:
@@ -57,10 +54,9 @@ npm run typecheck
 npm run test
 npm run build
 ```
-Deploy the `dist/` folder to Vercel, Netlify, or Cloudflare Pages with SPA fallback (`/* -> /index.html`).
+For GitHub Pages, push to `main` and enable Pages from GitHub Actions using the included workflow. For Vercel, Netlify, or Cloudflare Pages, deploy `dist/` with SPA fallback (`/* -> /index.html`).
 
 ## 6. Pre-Production Acceptance Checklist
-- [ ] Replace placeholder brand name, address, and contact details in Admin → Settings.
+- [ ] Confirm RK RESTAURANT – Since 1971 branding and owner-provided address, phone, logo, and tax details.
 - [ ] Verify tax rate, inclusive/exclusive setting, and registration ID with your accountant.
 - [ ] Test live Razorpay checkout & webhook signature verification in test mode before switching to live keys.
-- [ ] Test 58mm / 80mm receipt layout on physical thermal printer hardware.

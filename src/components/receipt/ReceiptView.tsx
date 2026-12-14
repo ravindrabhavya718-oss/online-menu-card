@@ -1,22 +1,16 @@
-import type { Bill, ReceiptFormat } from '../../types/domain';
+import type { Bill } from '../../types/domain';
 import { formatPaise } from '../../lib/money';
 
 interface ReceiptViewProps {
   bill: Bill;
-  format: ReceiptFormat;
 }
 
-export function ReceiptView({ bill, format }: ReceiptViewProps) {
+export function ReceiptView({ bill }: ReceiptViewProps) {
   const snap = bill.restaurant_snapshot ?? {};
   const symbol = snap.currency_symbol ?? '₹';
   const isDuplicate = bill.reprint_count > 0;
 
-  const widthClass =
-    format === '58mm'
-      ? 'receipt-58mm w-[58mm] text-[11px]'
-      : format === '80mm'
-        ? 'receipt-80mm w-[80mm] text-xs'
-        : 'invoice-a4 w-full max-w-[210mm] text-sm';
+  const widthClass = 'w-full max-w-[210mm] text-sm';
 
   return (
     <article
@@ -25,7 +19,7 @@ export function ReceiptView({ bill, format }: ReceiptViewProps) {
     >
       <header className="border-b border-dashed border-stone-400 pb-3 text-center">
         <h2 className="font-display text-lg font-bold tracking-wider uppercase">
-          {snap.brand_name || 'AURUM TABLE'}
+          {snap.brand_name || 'RK RESTAURANT – Since 1971'}
         </h2>
         {isDuplicate ? (
           <p className="mt-1 inline-block border border-stone-900 px-2 py-0.5 text-[10px] font-bold uppercase">

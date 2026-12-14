@@ -145,8 +145,8 @@ export function AdminDashboardPage() {
             </h2>
             <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-[#D7D0C4]">
               <li>Customize restaurant name, address, phone, and accountant-verified tax rules in Settings.</li>
-              <li>Generate and print unique non-guessable QR table cards under Tables &amp; QR.</li>
-              <li>Configure Razorpay secrets and ESC/POS printer bridge in Supabase Edge Function Secrets before live billing.</li>
+              <li>Generate, preview, and download unique QR codes for each active table under Tables &amp; QR.</li>
+              <li>Configure Razorpay secrets in Supabase Edge Function Secrets before enabling live online payments.</li>
             </ul>
           </div>
         </section>

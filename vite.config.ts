@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+  base: '/online-menu-card/',
   plugins: [react(), tailwindcss()],
   build: {
     target: 'esnext',

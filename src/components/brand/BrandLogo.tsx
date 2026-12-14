@@ -7,7 +7,7 @@ interface BrandLogoProps {
 }
 
 export function BrandLogo({
-  brandName = 'AURUM TABLE',
+  brandName = 'RK RESTAURANT – Since 1971',
   tagline,
   theme = 'dark',
   compact = false,
