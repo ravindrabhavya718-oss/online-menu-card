@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS public.loyalty_accounts (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.loyalty_accounts
+  ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS public.loyalty_cycles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   loyalty_account_id UUID NOT NULL REFERENCES public.loyalty_accounts(id) ON DELETE CASCADE,
@@ -199,7 +202,7 @@ CREATE POLICY "Customer reads own notifications"
 
 CREATE POLICY "Staff reads loyalty settings"
   ON public.loyalty_settings FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE POLICY "Owner and manager manage loyalty settings"
   ON public.loyalty_settings FOR ALL
@@ -208,27 +211,27 @@ CREATE POLICY "Owner and manager manage loyalty settings"
 
 CREATE POLICY "Staff reads loyalty accounts"
   ON public.loyalty_accounts FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE POLICY "Staff reads loyalty cycles"
   ON public.loyalty_cycles FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE POLICY "Staff reads loyalty stamps"
   ON public.loyalty_stamps FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE POLICY "Staff reads loyalty rewards"
   ON public.loyalty_rewards FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE POLICY "Staff reads loyalty redemptions"
   ON public.loyalty_redemptions FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE POLICY "Staff reads loyalty adjustments"
   ON public.loyalty_adjustments FOR SELECT
-  USING (public.is_active_staff());
+  USING (public.has_staff_role(ARRAY['owner', 'manager']));
 
 CREATE OR REPLACE FUNCTION public.award_loyalty_stamp(
   p_table_session_id UUID,
@@ -458,6 +461,14 @@ BEGIN
   SELECT * INTO v_bill FROM public.bills WHERE id = p_bill_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'Bill not found'; END IF;
   IF v_bill.status = 'cancelled' THEN RAISE EXCEPTION 'Cancelled bills are not eligible'; END IF;
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.table_sessions ts
+    WHERE ts.id = v_bill.table_session_id
+      AND ts.customer_user_id = p_customer_user_id
+  ) THEN
+    RAISE EXCEPTION 'Bill is not linked to this customer';
+  END IF;
 
   v_discount := public.loyalty_discount_for_bill(p_reward_id, v_bill.grand_total_paise);
   IF v_discount <= 0 THEN RAISE EXCEPTION 'Reward discount is zero'; END IF;
@@ -500,3 +511,16 @@ BEGIN
   );
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.loyalty_discount_for_bill(UUID, INTEGER)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.award_loyalty_stamp(UUID, UUID, UUID, UUID, UUID, TEXT)
+  FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.redeem_loyalty_reward(UUID, UUID, UUID, UUID, TEXT)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.loyalty_discount_for_bill(UUID, INTEGER)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.award_loyalty_stamp(UUID, UUID, UUID, UUID, UUID, TEXT)
+  TO service_role;
+GRANT EXECUTE ON FUNCTION public.redeem_loyalty_reward(UUID, UUID, UUID, UUID, TEXT)
+  TO service_role;

@@ -8,7 +8,7 @@ export interface LoyaltyAccount {
   id: string;
   customer_user_id: string;
   customer_name: string;
-  phone: string;
+  email: string;
   masked_phone: string;
   is_suspended: boolean;
   created_at: string;

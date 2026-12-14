@@ -99,32 +99,17 @@ export function PosBillingPage() {
     setSessionOrders((ordRes.data as Order[]) ?? []);
     const b = (billRes.data as Bill | null) ?? null;
     setActiveBill(b);
-    const { data: sessionRow } = await supabase
-      .from('table_sessions')
-      .select('customer_user_id')
-      .eq('id', sessionId)
-      .maybeSingle();
-    const customerId = sessionRow?.customer_user_id as string | null;
+    const loyaltyRes = await invokeEdgeFunction<{
+      customer_user_id: string | null;
+      reward_id: string | null;
+    }>('loyalty-manage', {
+      action: 'get_session_loyalty',
+      table_session_id: sessionId,
+    });
+    if (loyaltyRes.error) setFeedback(loyaltyRes.error);
+    const customerId = loyaltyRes.data?.customer_user_id ?? null;
     setLoyaltyCustomerId(customerId ?? '');
-    setLoyaltyRewardId('');
-    if (customerId) {
-      const { data: account } = await supabase
-        .from('loyalty_accounts')
-        .select('id')
-        .eq('customer_user_id', customerId)
-        .maybeSingle();
-      if (account) {
-        const { data: reward } = await supabase
-          .from('loyalty_rewards')
-          .select('id')
-          .eq('loyalty_account_id', account.id)
-          .eq('status', 'UNLOCKED')
-          .order('unlocked_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (reward) setLoyaltyRewardId(reward.id);
-      }
-    }
+    setLoyaltyRewardId(loyaltyRes.data?.reward_id ?? '');
     if (b && b.outstanding_paise > 0) {
       setPayAmountRupees((b.outstanding_paise / 100).toFixed(2));
     } else {

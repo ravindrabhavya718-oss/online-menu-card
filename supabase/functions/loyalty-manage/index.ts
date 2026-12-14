@@ -42,12 +42,42 @@ Deno.serve(async (req) => {
           401,
         );
       }
-      const { error } = await supabase
+      const { data: sessionData, error: sessionError } = await supabase
+        .from("table_sessions")
+        .select("customer_user_id")
+        .eq("id", verified.sessionId)
+        .maybeSingle();
+      if (sessionError || !sessionData) {
+        return jsonResponse({ error: "Table session not found." }, 404);
+      }
+      if (
+        sessionData.customer_user_id &&
+        sessionData.customer_user_id !== userData.user.id
+      ) {
+        return jsonResponse(
+          {
+            error: "This table session is already linked to another customer.",
+          },
+          409,
+        );
+      }
+      const { data: boundSession, error } = await supabase
         .from("table_sessions")
         .update({ customer_user_id: userData.user.id })
         .eq("id", verified.sessionId)
-        .in("status", ["open", "bill_requested"]);
+        .or(
+          `customer_user_id.is.null,customer_user_id.eq.${userData.user.id}`,
+        )
+        .in("status", ["open", "bill_requested"])
+        .select("id")
+        .maybeSingle();
       if (error) return jsonResponse({ error: error.message }, 400);
+      if (!boundSession) {
+        return jsonResponse(
+          { error: "This table session could not be linked to your account." },
+          409,
+        );
+      }
       return jsonResponse({ bound: true });
     }
 
@@ -70,29 +100,83 @@ Deno.serve(async (req) => {
         );
       }
       const customerId = userData.user.id;
-
-      const { data: account } = await supabase
+      const metadata = userData.user.user_metadata ?? {};
+      const customerName = String(
+        metadata.full_name ?? metadata.name ?? userData.user.email ??
+          "Customer",
+      ).trim();
+      const { error: accountError } = await supabase
         .from("loyalty_accounts")
-        .select("*")
+        .upsert(
+          {
+            customer_user_id: customerId,
+            customer_name: customerName || "Customer",
+            email: userData.user.email ?? "",
+          },
+          { onConflict: "customer_user_id" },
+        );
+      if (accountError) {
+        return jsonResponse(
+          { error: "Unable to initialize loyalty account." },
+          500,
+        );
+      }
+
+      const { data: account, error: accountReadError } = await supabase
+        .from("loyalty_accounts")
+        .select(
+          "id, customer_user_id, customer_name, email, masked_phone, is_suspended, created_at",
+        )
         .eq("customer_user_id", customerId)
+        .single();
+      if (accountReadError || !account) {
+        return jsonResponse({ error: "Unable to load loyalty account." }, 500);
+      }
+
+      const { data: activeCycle, error: cycleReadError } = await supabase
+        .from("loyalty_cycles")
+        .select("id")
+        .eq("loyalty_account_id", account.id)
+        .in("status", ["STARTED", "IN_PROGRESS", "REWARD_UNLOCKED"])
         .maybeSingle();
-      if (!account) {
-        return jsonResponse({
-          account: null,
-          cycle: null,
-          stamps: [],
-          rewards: [],
-          redemptions: [],
-          notifications: [],
-        });
+      if (cycleReadError) {
+        return jsonResponse({ error: "Unable to load loyalty progress." }, 500);
+      }
+      if (!activeCycle) {
+        const { data: lastCycle, error: lastCycleError } = await supabase
+          .from("loyalty_cycles")
+          .select("cycle_number")
+          .eq("loyalty_account_id", account.id)
+          .order("cycle_number", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (lastCycleError) {
+          return jsonResponse(
+            { error: "Unable to load loyalty history." },
+            500,
+          );
+        }
+        const { error: cycleCreateError } = await supabase
+          .from("loyalty_cycles")
+          .insert({
+            loyalty_account_id: account.id,
+            cycle_number: (lastCycle?.cycle_number ?? 0) + 1,
+            stamp_count: 0,
+            status: "STARTED",
+          });
+        if (cycleCreateError && cycleCreateError.code !== "23505") {
+          return jsonResponse({
+            error: "Unable to initialize loyalty progress.",
+          }, 500);
+        }
       }
 
       const [
-        { data: cycles },
-        { data: stamps },
-        { data: rewards },
-        { data: redemptions },
-        { data: notifications },
+        cyclesResult,
+        stampsResult,
+        rewardsResult,
+        redemptionsResult,
+        notificationsResult,
       ] = await Promise.all([
         supabase
           .from("loyalty_cycles")
@@ -121,20 +205,46 @@ Deno.serve(async (req) => {
           .order("created_at", { ascending: false })
           .limit(20),
       ]);
-      const { data: settings } = await supabase
+      if (
+        cyclesResult.error || stampsResult.error || rewardsResult.error ||
+        redemptionsResult.error || notificationsResult.error
+      ) {
+        return jsonResponse(
+          { error: "Unable to load loyalty history." },
+          500,
+        );
+      }
+      const { data: settings, error: settingsError } = await supabase
         .from("loyalty_settings")
         .select("*")
         .eq("singleton_key", true)
         .maybeSingle();
+      if (settingsError) {
+        return jsonResponse(
+          { error: "Unable to load loyalty settings." },
+          500,
+        );
+      }
+      const { data: cycles } = cyclesResult;
+      const { data: stamps } = stampsResult;
+      const { data: rewards } = rewardsResult;
+      const { data: redemptions } = redemptionsResult;
+      const { data: notifications } = notificationsResult;
       const cycle = (cycles ?? []).find((item) =>
         ["STARTED", "IN_PROGRESS", "REWARD_UNLOCKED"].includes(item.status)
       ) ?? null;
 
       if (action === "get_notifications") {
-        await supabase
+        const { error: markReadError } = await supabase
           .from("loyalty_notifications")
           .update({ is_read: true })
           .eq("loyalty_account_id", account.id);
+        if (markReadError) {
+          return jsonResponse(
+            { error: "Unable to mark notifications as read." },
+            500,
+          );
+        }
         return jsonResponse({ notifications: notifications ?? [] });
       }
 
@@ -162,6 +272,52 @@ Deno.serve(async (req) => {
     const staff = await getAuthenticatedStaff(req);
     if (!staff) {
       return jsonResponse({ error: "Staff authentication required." }, 401);
+    }
+
+    if (action === "get_session_loyalty") {
+      if (!["owner", "manager", "cashier"].includes(staff.role_code)) {
+        return jsonResponse({
+          error: "Not authorized to inspect session loyalty.",
+        }, 403);
+      }
+      const { data: session, error: sessionError } = await supabase
+        .from("table_sessions")
+        .select("customer_user_id")
+        .eq("id", String(body.table_session_id ?? ""))
+        .maybeSingle();
+      if (sessionError) {
+        return jsonResponse({ error: sessionError.message }, 400);
+      }
+      if (!session?.customer_user_id) {
+        return jsonResponse({ customer_user_id: null, reward_id: null });
+      }
+      const { data: account, error: accountError } = await supabase
+        .from("loyalty_accounts")
+        .select("id")
+        .eq("customer_user_id", session.customer_user_id)
+        .maybeSingle();
+      if (accountError) {
+        return jsonResponse({ error: accountError.message }, 400);
+      }
+      if (!account) {
+        return jsonResponse({
+          customer_user_id: session.customer_user_id,
+          reward_id: null,
+        });
+      }
+      const { data: reward, error: rewardError } = await supabase
+        .from("loyalty_rewards")
+        .select("id")
+        .eq("loyalty_account_id", account.id)
+        .eq("status", "UNLOCKED")
+        .order("unlocked_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (rewardError) return jsonResponse({ error: rewardError.message }, 400);
+      return jsonResponse({
+        customer_user_id: session.customer_user_id,
+        reward_id: reward?.id ?? null,
+      });
     }
 
     if (action === "award_stamp") {
@@ -408,7 +564,11 @@ Deno.serve(async (req) => {
       }
       const [accounts, stamps, rewards, redemptions, adjustments] =
         await Promise.all([
-          supabase.from("loyalty_accounts").select("*"),
+          supabase
+            .from("loyalty_accounts")
+            .select(
+              "id, customer_user_id, customer_name, email, masked_phone, is_suspended, created_at",
+            ),
           supabase.from("loyalty_stamps").select(
             "*, loyalty_accounts(customer_name, masked_phone)",
           ),

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Gift, Stamp } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -33,11 +34,11 @@ interface LoyaltyCardResponse {
 const labels = {
   en: {
     title: 'Digital Loyalty Card',
-    signIn: 'Sign in with mobile OTP',
-    phone: 'Mobile number',
-    sendOtp: 'Send OTP',
-    otp: 'OTP code',
-    verify: 'Verify and open card',
+    signIn: 'Sign in to access your loyalty card',
+    google: 'Continue with Google',
+    googleUnavailable: 'Google login is not configured yet. Please try again later.',
+    setupPending: 'Google sign-in is currently unavailable.',
+    account: 'Google account',
     signOut: 'Sign out',
     visits: 'visits completed',
     remaining: 'more visits to unlock your discount!',
@@ -49,11 +50,11 @@ const labels = {
   },
   te: {
     title: 'డిజిటల్ లాయల్టీ కార్డ్',
-    signIn: 'మొబైల్ OTPతో ప్రవేశించండి',
-    phone: 'మొబైల్ నంబర్',
-    sendOtp: 'OTP పంపండి',
-    otp: 'OTP కోడ్',
-    verify: 'నిర్ధారించి కార్డ్ తెరవండి',
+    signIn: 'మీ లాయల్టీ కార్డ్ కోసం సైన్ ఇన్ చేయండి',
+    google: 'Googleతో కొనసాగించండి',
+    googleUnavailable: 'Google లాగిన్ ఇంకా కాన్ఫిగర్ కాలేదు. తర్వాత మళ్లీ ప్రయత్నించండి.',
+    setupPending: 'Google సైన్-ఇన్ ప్రస్తుతం అందుబాటులో లేదు.',
+    account: 'Google ఖాతా',
     signOut: 'లాగ్ అవుట్',
     visits: 'సందర్శనలు పూర్తయ్యాయి',
     remaining: 'మరిన్ని సందర్శనల తర్వాత డిస్కౌంట్ తెరవబడుతుంది!',
@@ -65,11 +66,11 @@ const labels = {
   },
   hi: {
     title: 'डिजिटल लॉयल्टी कार्ड',
-    signIn: 'मोबाइल OTP से साइन इन करें',
-    phone: 'मोबाइल नंबर',
-    sendOtp: 'OTP भेजें',
-    otp: 'OTP कोड',
-    verify: 'सत्यापित करें और कार्ड खोलें',
+    signIn: 'अपना लॉयल्टी कार्ड देखने के लिए साइन इन करें',
+    google: 'Google से जारी रखें',
+    googleUnavailable: 'Google लॉगिन अभी कॉन्फ़िगर नहीं है। कृपया बाद में प्रयास करें।',
+    setupPending: 'Google साइन-इन अभी उपलब्ध नहीं है।',
+    account: 'Google खाता',
     signOut: 'साइन आउट',
     visits: 'विज़िट पूरी हुईं',
     remaining: 'और विज़िट पूरी होने पर छूट मिलेगी!',
@@ -84,47 +85,51 @@ const labels = {
 export function CustomerLoyaltyPage() {
   const { user, signOut } = useAuth();
   const { language } = useLanguage();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const copy = labels[language];
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [card, setCard] = useState<LoyaltyCardResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [cardLoading, setCardLoading] = useState(false);
+  const googleOAuthEnabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === 'true';
 
-  useEffect(() => {
-    if (!user || !supabase) return;
-    void invokeEdgeFunction<LoyaltyCardResponse>('loyalty-manage', { action: 'get_card' })
-      .then((res) => {
-        if (res.data) setCard(res.data);
-      });
+  const loadCard = useCallback(async () => {
+    if (!user) return;
+    setCardLoading(true);
+    const res = await invokeEdgeFunction<LoyaltyCardResponse>('loyalty-manage', { action: 'get_card' });
+    setCardLoading(false);
+    if (res.error) {
+      setFeedback(res.error);
+      return;
+    }
+    if (res.data) {
+      setCard(res.data);
+      setFeedback(null);
+    }
   }, [user]);
 
-  const sendOtp = async (event: React.FormEvent) => {
-    event.preventDefault();
+  useEffect(() => {
+    void loadCard();
+  }, [loadCard]);
+
+  const signInWithGoogle = async () => {
+    if (!googleOAuthEnabled) {
+      setFeedback(copy.googleUnavailable);
+      return;
+    }
     if (!supabase) {
       setFeedback('Supabase backend is not configured.');
       return;
     }
     setBusy(true);
-    const normalized = phone.trim();
-    const { error } = await supabase.auth.signInWithOtp({ phone: normalized });
-    setBusy(false);
-    if (error) setFeedback(error.message);
-    else {
-      setOtpSent(true);
-      setFeedback('OTP sent to the registered mobile number.');
-    }
-  };
-
-  const verifyOtp = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!supabase) return;
-    setBusy(true);
-    const { error } = await supabase.auth.verifyOtp({
-      phone: phone.trim(),
-      token: otp.trim(),
-      type: 'sms',
+    const redirectTo = new URL(
+      `${import.meta.env.BASE_URL}loyalty${window.location.search}`,
+      window.location.origin,
+    ).toString();
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
     });
     setBusy(false);
     if (error) setFeedback(error.message);
@@ -134,6 +139,10 @@ export function CustomerLoyaltyPage() {
   const stampCount = card?.cycle?.stamp_count ?? 0;
   const remaining = Math.max(threshold - stampCount, 0);
   const isUnlocked = card?.cycle?.status === 'REWARD_UNLOCKED';
+  const returnTo = searchParams.get('returnTo');
+  const safeReturnTo = returnTo?.startsWith('/m/') && !returnTo.startsWith('//')
+    ? returnTo
+    : null;
 
   return (
     <main className="min-h-screen bg-[#141416] px-4 py-8 text-[#FAF7F2]">
@@ -142,38 +151,43 @@ export function CustomerLoyaltyPage() {
         <h1 className="mt-8 font-display text-3xl font-semibold">{copy.title}</h1>
 
         {!user ? (
-          <form onSubmit={otpSent ? verifyOtp : sendOtp} className="mt-6 space-y-4 rounded-3xl border border-[#C9A45C]/40 bg-[#1D1D21] p-6">
+          <section className="mt-6 space-y-4 rounded-3xl border border-[#C9A45C]/40 bg-[#1D1D21] p-6">
             <p className="text-sm font-semibold">{copy.signIn}</p>
-            <label className="block text-xs">
-              {copy.phone}
-              <input
-                type="tel"
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                required
-                placeholder="+91XXXXXXXXXX"
-                className="mt-2 min-h-12 w-full rounded-xl border border-[#C9A45C]/30 bg-[#141416] px-4"
-              />
-            </label>
-            {otpSent ? (
-              <label className="block text-xs">
-                {copy.otp}
-                <input
-                  inputMode="numeric"
-                  value={otp}
-                  onChange={(event) => setOtp(event.target.value)}
-                  required
-                  className="mt-2 min-h-12 w-full rounded-xl border border-[#C9A45C]/30 bg-[#141416] px-4"
-                />
-              </label>
-            ) : null}
-            <button disabled={busy} type="submit" className="min-h-12 w-full rounded-xl bg-[#C9A45C] text-sm font-bold text-[#141416]">
-              {otpSent ? copy.verify : copy.sendOtp}
+            <button
+              disabled={busy || !googleOAuthEnabled}
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 text-sm font-semibold text-[#141416] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.74 7.18l7.73 6C44.43 38.03 46.98 31.9 46.98 24.55Z" />
+                <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.9 23.9 0 0 0 0 21.56l7.98-6.19Z" />
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.45-4.88 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
+              </svg>
+              {copy.google}
             </button>
-          </form>
+            {!googleOAuthEnabled ? (
+              <p className="text-xs text-[#D7D0C4]">{copy.setupPending}</p>
+            ) : null}
+          </section>
         ) : (
           <section className="mt-6 space-y-5">
             {feedback ? <p role="status" className="rounded-xl bg-[#C9A45C]/15 p-3 text-xs">{feedback}</p> : null}
+            {cardLoading ? <p role="status" className="text-sm text-[#D7D0C4]">Loading your saved loyalty card…</p> : null}
+            <p className="text-xs text-[#D7D0C4]">
+              {copy.account}: {String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? card?.account?.customer_name ?? 'Customer')}
+              {user.email ? ` · ${user.email}` : ''}
+            </p>
+            {safeReturnTo ? (
+              <button
+                type="button"
+                onClick={() => navigate(safeReturnTo)}
+                className="min-h-10 rounded-xl border border-[#C9A45C]/40 px-4 text-xs font-semibold"
+              >
+                Return to active table order
+              </button>
+            ) : null}
             <article className="rounded-3xl border border-[#C9A45C]/50 bg-[#1D1D21] p-6 shadow-2xl">
               <div className="flex items-start justify-between">
                 <div>
@@ -181,7 +195,7 @@ export function CustomerLoyaltyPage() {
                     {card?.account?.customer_name ?? 'Customer'}
                   </p>
                   <p className="mt-1 text-sm text-[#D7D0C4]">
-                    {card?.account?.masked_phone || 'Mobile number protected'}
+                    {user.email ?? card?.account?.email ?? ''}
                   </p>
                 </div>
                 <Gift className="h-8 w-8 text-[#C9A45C]" aria-hidden="true" />

@@ -9,6 +9,7 @@ A complete digital dine-in restaurant platform built with **React, TypeScript, V
 - Admin loyalty configuration and reports: Owner/Manager `/admin` → Loyalty
 - Staff award: Waiter or POS for a served/completed eligible visit
 - Cashier redemption: POS for an authenticated customer's unlocked reward
+- Loyalty sign-in: Google OAuth through Supabase Auth; disabled until provider credentials and the GitHub Actions variable are configured
 
 ---
 

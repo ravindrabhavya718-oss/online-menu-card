@@ -82,7 +82,7 @@ export function LoyaltyManagerPanel() {
   const redeemedCount = (report?.rewards ?? []).filter((reward) => reward.status === 'REDEEMED').length;
   const filteredAccounts = (report?.accounts ?? []).filter((account) => {
     const term = search.toLowerCase();
-    return `${account.customer_name} ${account.masked_phone} ${account.phone}`.toLowerCase().includes(term);
+    return `${account.customer_name} ${account.masked_phone} ${account.email}`.toLowerCase().includes(term);
   });
 
   return (
@@ -123,7 +123,7 @@ export function LoyaltyManagerPanel() {
         <div className="mt-4 space-y-2">
           {filteredAccounts.map((account) => (
             <article key={account.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4DCCD] p-3 text-xs">
-              <div><p className="font-bold">{account.customer_name}</p><p className="text-[#656058]">{account.masked_phone}</p></div>
+              <div><p className="font-bold">{account.customer_name}</p><p className="text-[#656058]">{account.email || account.masked_phone}</p></div>
               <button type="button" onClick={() => adjustAccount(account, account.is_suspended ? 'UNSUSPEND' : 'SUSPEND')} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-rose-300 px-3 font-semibold text-rose-800">
                 <UserX className="h-3.5 w-3.5" />{account.is_suspended ? 'Reactivate' : 'Suspend'}
               </button>

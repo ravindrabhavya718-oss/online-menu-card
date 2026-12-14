@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChefHat,
@@ -60,6 +60,7 @@ declare global {
 
 export function QrMenuPage() {
   const { token } = useParams<{ token: string }>();
+  const location = useLocation();
   const { user } = useAuth();
   const { language, setLanguage } = useLanguage();
   const initialLangRef = useRef(language);
@@ -440,6 +441,12 @@ export function QrMenuPage() {
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
           <BrandLogo brandName={settings.brand_name} logoUrl={settings.logo_url} compact theme="dark" />
           <div className="flex items-center gap-2">
+            <Link
+              to={`/loyalty?returnTo=${encodeURIComponent(location.pathname)}`}
+              className="rounded-full border border-[#C9A45C]/40 px-3 py-1 text-xs font-semibold text-[#E6C98B]"
+            >
+              Loyalty
+            </Link>
             <span className="rounded-full border border-[#C9A45C]/50 bg-[#C9A45C]/15 px-3 py-1 text-xs font-semibold text-[#E6C98B]">
               {t(language, 'tableLabel')} {tableInfo.table_code}
             </span>

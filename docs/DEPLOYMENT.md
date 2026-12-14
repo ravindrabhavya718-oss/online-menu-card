@@ -10,7 +10,7 @@
 supabase link --project-ref <YOUR_PROJECT_REF>
 supabase db push
 ```
-Optionally load sample menu & dining tables:
+Optionally load default restaurant settings and staff roles (no sample dishes or customer data):
 ```bash
 psql "$SUPABASE_DB_URL" -f supabase/seed.sql
 ```
@@ -23,6 +23,22 @@ supabase secrets set \
   RAZORPAY_KEY_SECRET="xxx" \
   RAZORPAY_WEBHOOK_SECRET="whsec_xxx"
 ```
+
+### Configure Google sign-in for loyalty
+Google sign-in is disabled in this repository configuration by default. It cannot be confirmed as enabled in the hosted Supabase dashboard from this workspace.
+
+1. In Google Cloud Console, create an OAuth 2.0 **Web application** client.
+2. Add this Authorized redirect URI to the Google client:
+   `https://<SUPABASE_PROJECT_REF>.supabase.co/auth/v1/callback`
+3. In Supabase Dashboard → Authentication → Sign In / Providers → Google, enable Google and enter the Google **Client ID** and **Client Secret**. Keep the secret in Supabase's provider settings; never put it in a `VITE_` variable or commit it.
+4. In Supabase Dashboard → Authentication → URL Configuration, set the Site URL to:
+   `https://ravindrabhavya718-oss.github.io/online-menu-card/`
+   Add these Redirect URLs:
+   `https://ravindrabhavya718-oss.github.io/online-menu-card/loyalty`
+   `http://localhost:5173/online-menu-card/loyalty`
+5. In GitHub repository Settings → Secrets and variables → Actions → Variables, set `VITE_GOOGLE_OAUTH_ENABLED` to `true`, then rerun the Pages workflow. The login control remains disabled until this is done.
+
+For local Supabase, set `SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID` and `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET` in the local Supabase environment and enable the provider in `supabase/config.toml` only after adding valid credentials. Set `VITE_GOOGLE_OAUTH_ENABLED=true` in local `.env.local` after Google and Supabase provider setup is complete.
 
 Optional integrations:
 ```bash

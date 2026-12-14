@@ -18,10 +18,18 @@ port = 54323
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/**"]
+site_url = "https://ravindrabhavya718-oss.github.io/online-menu-card/"
+additional_redirect_urls = [
+  "http://localhost:5173/**",
+  "https://ravindrabhavya718-oss.github.io/**",
+]
 jwt_expiry = 3600
 enable_signup = true
+
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
 
 [functions.validate-qr]
 verify_jwt = false
