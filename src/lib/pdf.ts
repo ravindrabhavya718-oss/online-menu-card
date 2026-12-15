@@ -27,6 +27,7 @@ export function buildInvoicePdfBytes(bill: Bill): Uint8Array {
     snap.tax_registration_number
       ? `${snap.tax_registration_label || 'Tax ID'}: ${snap.tax_registration_number}`
       : '',
+    bill.loyalty_reward_id ? `RK Rewards ID: ${bill.loyalty_reward_id}` : '',
     '------------------------------------------------------------',
     `Invoice: ${bill.invoice_number} | Status: ${bill.status.toUpperCase()}`,
     `Date: ${bill.finalized_at ?? new Date().toISOString()}`,
@@ -41,15 +42,24 @@ export function buildInvoicePdfBytes(bill: Bill): Uint8Array {
   }
 
   lines.push('------------------------------------------------------------');
-  lines.push(`Subtotal:       ${moneyAscii(bill.subtotal_paise)}`);
+  lines.push(`Original food subtotal: ${moneyAscii(bill.subtotal_paise)}`);
   if (bill.discount_paise > 0) {
     lines.push(`Discount:      -${moneyAscii(bill.discount_paise)}`);
+  }
+  if (bill.loyalty_discount_paise > 0) {
+    lines.push(`50% RK Rewards discount: -${moneyAscii(bill.loyalty_discount_paise)}`);
+  }
+  if (bill.taxable_paise !== null) {
+    lines.push(`Taxable value:  ${moneyAscii(bill.taxable_paise)}`);
   }
   if (bill.service_charge_paise > 0) {
     lines.push(`Service Charge: ${moneyAscii(bill.service_charge_paise)}`);
   }
-  if (bill.tax_amount_paise > 0) {
-    lines.push(`Tax:            ${moneyAscii(bill.tax_amount_paise)}`);
+  for (const tax of bill.tax_breakdown) {
+    lines.push(`${tax.name} (${(tax.rate_bps / 100).toFixed(2)}%${tax.inclusive ? ', included' : ''}): ${moneyAscii(tax.amount_paise)}`);
+  }
+  if (bill.tax_amount_paise > 0 && bill.tax_breakdown.length > 1) {
+    lines.push(`GST total:      ${moneyAscii(bill.tax_amount_paise)}`);
   }
   lines.push(`Grand Total:    ${moneyAscii(bill.grand_total_paise)}`);
   lines.push(`Paid:           ${moneyAscii(bill.amount_paid_paise)}`);

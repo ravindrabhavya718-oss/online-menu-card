@@ -95,6 +95,7 @@ describe('E2E Dine-In Ordering, Split Billing & Settlement Workflow', () => {
       discountPaise: 6500,
       serviceChargeBps: 0,
       taxEnabled: true,
+      taxVerified: true,
       taxRateBps: 500,
       taxInclusive: false,
     });
@@ -111,6 +112,9 @@ describe('E2E Dine-In Ordering, Split Billing & Settlement Workflow', () => {
       restaurant_snapshot: { brand_name: 'RK RESTAURANT – Since 1971', currency_symbol: '₹' },
       subtotal_paise: calc.subtotalPaise,
       discount_paise: calc.discountPaise,
+      loyalty_discount_paise: 0,
+      taxable_paise: calc.taxablePaise,
+      loyalty_reward_id: null,
       discount_reason: 'VIP courtesy',
       tax_rate_bps: 500,
       tax_amount_paise: calc.taxAmountPaise,

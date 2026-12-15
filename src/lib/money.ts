@@ -22,51 +22,102 @@ export function rupeesToPaise(rupeesInput: string | number): number {
 export interface TaxCalculationInput {
   subtotalPaise: number;
   discountPaise: number;
+  loyaltyDiscountPaise?: number;
   serviceChargeBps: number;
   taxEnabled: boolean;
+  taxVerified?: boolean;
   taxRateBps: number;
   taxInclusive: boolean;
+  taxTreatment?: 'single' | 'cgst_sgst';
+  taxDiscountReducesTaxableValue?: boolean;
+}
+
+export interface TaxBreakdownLine {
+  name: string;
+  rate_bps: number;
+  amount_paise: number;
+  inclusive: boolean;
 }
 
 export interface TaxCalculationResult {
   subtotalPaise: number;
   discountPaise: number;
+  loyaltyDiscountPaise: number;
   taxablePaise: number;
   serviceChargePaise: number;
   taxAmountPaise: number;
   grandTotalPaise: number;
+  taxBreakdown: TaxBreakdownLine[];
 }
 
 export function calculateBillTotals(input: TaxCalculationInput): TaxCalculationResult {
   const subtotal = Math.max(0, Math.round(input.subtotalPaise));
   const discount = Math.min(subtotal, Math.max(0, Math.round(input.discountPaise)));
-  const taxable = subtotal - discount;
+  const loyaltyDiscount = Math.min(
+    subtotal - discount,
+    Math.max(0, Math.round(input.loyaltyDiscountPaise ?? 0))
+  );
+  const discountedSubtotal = subtotal - discount - loyaltyDiscount;
+  const taxableSubtotal =
+    subtotal - discount -
+    (input.taxDiscountReducesTaxableValue === false ? 0 : loyaltyDiscount);
 
   const serviceCharge =
     input.serviceChargeBps > 0
-      ? Math.round((taxable * input.serviceChargeBps) / 10000)
+      ? Math.round((discountedSubtotal * input.serviceChargeBps) / 10000)
       : 0;
 
   let taxAmount = 0;
-  let grandTotal = taxable + serviceCharge;
+  let taxable = discountedSubtotal;
+  let grandTotal = discountedSubtotal + serviceCharge;
+  const taxActive = input.taxEnabled && input.taxVerified === true;
 
-  if (input.taxEnabled && input.taxRateBps > 0) {
+  if (taxActive && input.taxRateBps > 0) {
     if (input.taxInclusive) {
-      taxAmount = Math.round((taxable * input.taxRateBps) / (10000 + input.taxRateBps));
-      grandTotal = taxable + serviceCharge;
+      taxAmount = Math.round((taxableSubtotal * input.taxRateBps) / (10000 + input.taxRateBps));
+      taxable = taxableSubtotal - taxAmount;
+      grandTotal = discountedSubtotal + serviceCharge;
     } else {
-      taxAmount = Math.round(((taxable + serviceCharge) * input.taxRateBps) / 10000);
-      grandTotal = taxable + serviceCharge + taxAmount;
+      taxable = taxableSubtotal + serviceCharge;
+      taxAmount = Math.round(((taxableSubtotal + serviceCharge) * input.taxRateBps) / 10000);
+      grandTotal = discountedSubtotal + serviceCharge + taxAmount;
     }
   }
+
+  const inclusive = taxActive && input.taxInclusive;
+  const taxBreakdown = taxAmount > 0 && input.taxTreatment === 'cgst_sgst'
+    ? [
+        {
+          name: 'CGST',
+          rate_bps: input.taxRateBps / 2,
+          amount_paise: Math.round(taxAmount / 2),
+          inclusive,
+        },
+        {
+          name: 'SGST',
+          rate_bps: input.taxRateBps / 2,
+          amount_paise: taxAmount - Math.round(taxAmount / 2),
+          inclusive,
+        },
+      ]
+    : taxAmount > 0
+      ? [{
+          name: 'GST',
+          rate_bps: input.taxRateBps,
+          amount_paise: taxAmount,
+          inclusive,
+        }]
+      : [];
 
   return {
     subtotalPaise: subtotal,
     discountPaise: discount,
+    loyaltyDiscountPaise: loyaltyDiscount,
     taxablePaise: taxable,
     serviceChargePaise: serviceCharge,
     taxAmountPaise: taxAmount,
     grandTotalPaise: grandTotal,
+    taxBreakdown,
   };
 }
 

@@ -83,7 +83,14 @@ supabase functions deploy staff-manage
 supabase functions deploy loyalty-manage
 ```
 
-For the customer stamp workflow, apply migrations with `supabase db push` and deploy the updated `loyalty-manage` function in the same release. The server now requires a Google-linked session, a completed order included in the bill, and a fully paid invoice before a cashier award can succeed.
+For the customer stamp and revised loyalty-discount workflow, apply migrations with `supabase db push` and deploy the updated functions in the same release:
+```bash
+supabase functions deploy loyalty-manage
+supabase functions deploy generate-invoice-pdf
+```
+The server requires a Google-linked session for loyalty use. A six-stamp reward applies a 50% discount to the next eligible invoice, is recorded against that invoice, and is redeemed only after its full balance is paid.
+
+GST is disabled and unverified by default. Before enabling it, the owner must record the tax professional's verification reference and confirm the applicable positive rate, inclusive/exclusive menu pricing, single-component versus intra-state CGST/SGST treatment, and whether the loyalty discount reduces taxable value. Finalized financial and tax lines are immutable; test the complete invoice calculation against the restaurant's tax-professional-approved example before production.
 
 Configure Razorpay Webhook URL to:
 `https://<YOUR_PROJECT_REF>.supabase.co/functions/v1/razorpay-webhook`
@@ -101,7 +108,7 @@ Table QR links use the deployed site origin and the configured app base path. Re
 
 ## 6. Pre-Production Acceptance Checklist
 - [ ] Confirm RK RESTAURANT – Since 1971 branding and owner-provided address, phone, logo, and tax details.
-- [ ] Verify tax rate, inclusive/exclusive setting, and registration ID with your accountant.
+- [ ] Verify tax rate, inclusive/exclusive setting, registration ID, GST split, and loyalty-discount taxable-value treatment with your accountant.
 - [ ] Test live Razorpay checkout & webhook signature verification in test mode before switching to live keys.
 - [ ] With Google OAuth configured, link a test customer to an active table, fully pay its bill, confirm one cashier-awarded stamp, and verify the loyalty card refreshes and duplicate attempts do not add another stamp.
 - [ ] Confirm the sixth valid stamp unlocks the owner-configured reward and that the stamp and cashier action appear in loyalty history and audit logs.

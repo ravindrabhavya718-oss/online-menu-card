@@ -7,9 +7,22 @@ A complete digital dine-in restaurant platform built with **React, TypeScript, V
 ## Digital Loyalty
 - Customer card: `/loyalty`
 - Admin loyalty configuration and reports: Owner/Manager `/admin` → Loyalty
-- Staff award: Waiter or POS for a served/completed eligible visit
-- Cashier redemption: POS for an authenticated customer's unlocked reward
+- Staff award: Cashier after an eligible bill is fully paid
+- Cashier redemption: the 50% reward is reserved on the next eligible invoice and redeemed only when the bill is fully paid
 - Loyalty sign-in: Google OAuth through Supabase Auth; disabled until provider credentials and the GitHub Actions variable are configured
+- Six valid stamps unlock one 50% discount for the next eligible visit; redemption starts a fresh six-stamp cycle.
+
+## Loyalty Discount & GST
+
+- Apply the database migration and deploy the updated invoice/loyalty functions before using the changed billing workflow:
+  ```bash
+  supabase db push
+  supabase functions deploy loyalty-manage
+  supabase functions deploy generate-invoice-pdf
+  ```
+- The owner must have a qualified tax professional verify the rate, inclusive/exclusive pricing, tax split, and whether the loyalty discount reduces the taxable value before enabling tax. Save the verification reference in **Admin → Settings**. Tax remains inactive by default, and invoice finalization is blocked if tax is enabled without a verified positive rate and reference.
+- No GST rate is assumed by the application. The owner must verify the applicable treatment, including CGST/SGST versus a single component, for the restaurant's circumstances.
+- Finalized invoice lines and tax records are immutable. The invoice records the loyalty reward ID; payment of the full balance redeems it exactly once.
 
 ---
 

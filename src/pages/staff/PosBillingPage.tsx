@@ -53,6 +53,8 @@ export function PosBillingPage() {
   const [loyaltyCustomerEmail, setLoyaltyCustomerEmail] = useState('');
   const [loyaltyStampAwarded, setLoyaltyStampAwarded] = useState(false);
   const [stampConfirmationOpen, setStampConfirmationOpen] = useState(false);
+  const [loyaltyRewardMinimumBill, setLoyaltyRewardMinimumBill] = useState(0);
+  const [loyaltyEligibleSubtotal, setLoyaltyEligibleSubtotal] = useState(0);
 
   const loadPosOverview = useCallback(async () => {
     if (!supabase) return;
@@ -91,6 +93,8 @@ export function PosBillingPage() {
       setLoyaltyCustomerEmail('');
       setLoyaltyRewardId('');
       setLoyaltyStampAwarded(false);
+      setLoyaltyRewardMinimumBill(0);
+      setLoyaltyEligibleSubtotal(0);
       return;
     }
     const [ordRes, billRes] = await Promise.all([
@@ -115,6 +119,9 @@ export function PosBillingPage() {
       customer_name: string | null;
       customer_email: string | null;
       reward_id: string | null;
+      applied_reward_id: string | null;
+      reward_minimum_bill_paise: number;
+      eligible_subtotal_paise: number;
       stamp_awarded: boolean;
     }>('loyalty-manage', {
       action: 'get_session_loyalty',
@@ -125,8 +132,10 @@ export function PosBillingPage() {
     setLoyaltyCustomerId(customerId ?? '');
     setLoyaltyCustomerName(loyaltyRes.data?.customer_name ?? '');
     setLoyaltyCustomerEmail(loyaltyRes.data?.customer_email ?? '');
-    setLoyaltyRewardId(loyaltyRes.data?.reward_id ?? '');
+    setLoyaltyRewardId(loyaltyRes.data?.applied_reward_id ?? loyaltyRes.data?.reward_id ?? '');
     setLoyaltyStampAwarded(loyaltyRes.data?.stamp_awarded ?? false);
+    setLoyaltyRewardMinimumBill(loyaltyRes.data?.reward_minimum_bill_paise ?? 0);
+    setLoyaltyEligibleSubtotal(loyaltyRes.data?.eligible_subtotal_paise ?? 0);
     if (b && b.outstanding_paise > 0) {
       setPayAmountRupees((b.outstanding_paise / 100).toFixed(2));
     } else {
@@ -177,19 +186,35 @@ export function PosBillingPage() {
             .reduce((s, i) => s + i.line_total_paise, 0),
         0
       );
+    const loyaltyDiscountPaise =
+      loyaltyRewardId && loyaltyEligibleSubtotal >= loyaltyRewardMinimumBill
+        ? Math.round(loyaltyEligibleSubtotal / 2)
+        : 0;
 
     return calculateBillTotals({
       subtotalPaise,
       discountPaise: rupeesToPaise(discountRupees),
+      loyaltyDiscountPaise,
       serviceChargeBps: settings.service_charge_bps,
       taxEnabled: settings.tax_enabled,
+      taxVerified: settings.tax_verified,
       taxRateBps: settings.tax_rate_bps,
       taxInclusive: settings.tax_inclusive,
+      taxTreatment: settings.tax_treatment,
+      taxDiscountReducesTaxableValue: settings.tax_discount_reduces_taxable_value,
     });
-  }, [sessionOrders, discountRupees, settings]);
+  }, [sessionOrders, discountRupees, loyaltyRewardId, loyaltyRewardMinimumBill, loyaltyEligibleSubtotal, settings]);
 
   const handleFinalizeBill = async () => {
     if (!supabase || !profile || !selectedSessionId) return;
+    if (previewTotals.loyaltyDiscountPaise > 0 && rupeesToPaise(discountRupees) > 0) {
+      setFeedback('The RK Rewards benefit cannot be combined with another discount. Clear the authorized discount before finalizing this invoice.');
+      return;
+    }
+    if (settings.tax_enabled && (!settings.tax_verified || !settings.tax_verification_reference.trim())) {
+      setFeedback('Tax calculation is enabled but not tax-professionally verified. Ask the owner to verify the tax configuration or disable tax before finalizing.');
+      return;
+    }
     setBusy(true);
     setFeedback(null);
     const { data, error } = await supabase.rpc('consolidate_and_finalize_bill', {
@@ -198,6 +223,8 @@ export function PosBillingPage() {
       p_discount_reason: discountReason.trim(),
       p_actor_id: profile.id,
       p_idempotency_key: `bill_${selectedSessionId}`,
+      p_loyalty_reward_id:
+        loyaltyRewardId && previewTotals.loyaltyDiscountPaise > 0 ? loyaltyRewardId : null,
     });
     setBusy(false);
 
@@ -205,33 +232,15 @@ export function PosBillingPage() {
       setFeedback(error.message);
       return;
     }
-    const res = data as { invoice_number?: string };
-    setFeedback(`Finalized immutable invoice ${res.invoice_number ?? ''}.`);
+    const res = data as { invoice_number?: string; loyalty_discount_paise?: number };
+    const loyaltyDiscountPaise = res.loyalty_discount_paise ?? 0;
+    const loyaltyMessage = loyaltyDiscountPaise > 0
+      ? ` The 50% RK Rewards discount of ${formatPaise(loyaltyDiscountPaise, settings.currency_symbol)} is on the invoice and will be redeemed when fully paid.`
+      : loyaltyRewardId
+        ? ' No eligible subtotal was confirmed for this bill, so the reward remains available for a future eligible visit.'
+        : '';
+    setFeedback(`Finalized immutable invoice ${res.invoice_number ?? ''}.${loyaltyMessage}`);
     await loadPosOverview();
-    await loadSelectedSession(selectedSessionId);
-  };
-
-  const handleRedeemLoyaltyReward = async () => {
-    if (!activeBill || !loyaltyRewardId || !loyaltyCustomerId) {
-      setFeedback('This table has no available loyalty reward.');
-      return;
-    }
-    setBusy(true);
-    setFeedback(null);
-    const res = await invokeEdgeFunction<{ result?: { discount_paise: number } }>('loyalty-manage', {
-      action: 'redeem_reward',
-      reward_id: loyaltyRewardId,
-      customer_user_id: loyaltyCustomerId,
-      bill_id: activeBill.id,
-      idempotency_key: `loyalty_redeem_${loyaltyRewardId}_${activeBill.id}`,
-    });
-    setBusy(false);
-    if (res.error) {
-      setFeedback(res.error);
-      return;
-    }
-    const discountPaise = res.data?.result?.discount_paise ?? 0;
-    setFeedback(`Loyalty reward redeemed. Server-calculated discount: ${formatPaise(discountPaise, settings.currency_symbol)}.`);
     await loadSelectedSession(selectedSessionId);
   };
 
@@ -525,6 +534,7 @@ export function PosBillingPage() {
                           step="0.01"
                           value={discountRupees}
                           onChange={(e) => setDiscountRupees(e.target.value)}
+                          disabled={Boolean(loyaltyRewardId && previewTotals.loyaltyDiscountPaise > 0)}
                           className="min-h-10 w-full rounded-xl border border-[#E4DCCD] bg-white px-3 text-sm"
                         />
                       </div>
@@ -537,25 +547,66 @@ export function PosBillingPage() {
                           type="text"
                           value={discountReason}
                           onChange={(e) => setDiscountReason(e.target.value)}
+                          disabled={Boolean(loyaltyRewardId && previewTotals.loyaltyDiscountPaise > 0)}
                           className="min-h-10 w-full rounded-xl border border-[#E4DCCD] bg-white px-3 text-sm"
                         />
                       </div>
                     </div>
 
+                    {loyaltyRewardId && previewTotals.loyaltyDiscountPaise > 0 ? (
+                      <p className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
+                        The linked customer's unlocked 50% RK Rewards discount will automatically apply to this eligible food subtotal. It is redeemed only after the invoice is fully paid.
+                      </p>
+                    ) : loyaltyRewardId ? (
+                      <p className="rounded-xl border border-[#E4DCCD] bg-[#FAF7F2] p-3 text-xs text-[#656058]">
+                        A 50% RK Rewards discount is available for the next eligible visit once its eligible subtotal reaches{' '}
+                        {formatPaise(loyaltyRewardMinimumBill, settings.currency_symbol)}.
+                      </p>
+                    ) : null}
+                    {settings.tax_enabled && (!settings.tax_verified || !settings.tax_verification_reference.trim()) ? (
+                      <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs font-semibold text-rose-900">
+                        Tax is enabled but its rate and treatment have not been verified. New invoices are blocked until the owner updates settings with the tax professional's verified configuration.
+                      </p>
+                    ) : null}
+
                     <dl className="space-y-1 border-t border-[#E4DCCD] pt-3 text-sm">
                       <div className="flex justify-between">
-                        <dt>Subtotal</dt>
+                        <dt>Original food subtotal</dt>
                         <dd>{formatPaise(previewTotals.subtotalPaise, settings.currency_symbol)}</dd>
                       </div>
                       {previewTotals.discountPaise > 0 ? (
                         <div className="flex justify-between text-emerald-800">
-                          <dt>Discount</dt>
+                          <dt>Other authorized discount</dt>
                           <dd>-{formatPaise(previewTotals.discountPaise, settings.currency_symbol)}</dd>
                         </div>
                       ) : null}
+                      {previewTotals.loyaltyDiscountPaise > 0 ? (
+                        <div className="flex justify-between text-emerald-800">
+                          <dt>50% RK Rewards discount</dt>
+                          <dd>-{formatPaise(previewTotals.loyaltyDiscountPaise, settings.currency_symbol)}</dd>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between">
+                        <dt>GST taxable value</dt>
+                        <dd>{formatPaise(previewTotals.taxablePaise, settings.currency_symbol)}</dd>
+                      </div>
+                      {previewTotals.serviceChargePaise > 0 ? (
+                        <div className="flex justify-between">
+                          <dt>Service charge</dt>
+                          <dd>{formatPaise(previewTotals.serviceChargePaise, settings.currency_symbol)}</dd>
+                        </div>
+                      ) : null}
+                      {previewTotals.taxBreakdown.map((line) => (
+                        <div key={line.name} className="flex justify-between">
+                          <dt>
+                            {line.name} ({(line.rate_bps / 100).toFixed(line.rate_bps % 100 ? 3 : 2)}%{line.inclusive ? ', included' : ''})
+                          </dt>
+                          <dd>{formatPaise(line.amount_paise, settings.currency_symbol)}</dd>
+                        </div>
+                      ))}
                       <div className="flex justify-between">
                         <dt>
-                          {settings.tax_name} ({settings.tax_enabled ? `${(settings.tax_rate_bps / 100).toFixed(2)}%` : 'Disabled'})
+                          {settings.tax_name} total ({settings.tax_enabled && settings.tax_verified ? `${(settings.tax_rate_bps / 100).toFixed(2)}%${settings.tax_inclusive ? ', included' : ''}` : 'not activated'})
                         </dt>
                         <dd>{formatPaise(previewTotals.taxAmountPaise, settings.currency_symbol)}</dd>
                       </div>
@@ -605,16 +656,11 @@ export function PosBillingPage() {
                             Loyalty Stamp Awarded
                           </span>
                         ) : null}
-                        {loyaltyRewardId ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={handleRedeemLoyaltyReward}
-                            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-semibold text-white disabled:opacity-50"
-                          >
+                        {activeBill.loyalty_reward_id ? (
+                          <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-100 px-4 text-xs font-semibold text-emerald-900">
                             <Gift className="h-4 w-4" aria-hidden="true" />
-                            Redeem Loyalty Reward
-                          </button>
+                            50% RK Rewards discount applied
+                          </span>
                         ) : null}
                         <button
                           type="button"

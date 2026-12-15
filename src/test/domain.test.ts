@@ -17,10 +17,11 @@ describe('Monetary & Tax Calculations (Integer Paise)', () => {
       discountPaise: 10000, // ₹100.00
       serviceChargeBps: 500, // 5%
       taxEnabled: true,
+      taxVerified: true,
       taxRateBps: 500, // 5%
       taxInclusive: false,
     });
-    expect(res.taxablePaise).toBe(90000);
+    expect(res.taxablePaise).toBe(94500);
     expect(res.serviceChargePaise).toBe(4500);
     // 5% of (90000 + 4500 = 94500) = 4725 paise
     expect(res.taxAmountPaise).toBe(4725);
@@ -33,6 +34,7 @@ describe('Monetary & Tax Calculations (Integer Paise)', () => {
       discountPaise: 0,
       serviceChargeBps: 0,
       taxEnabled: true,
+      taxVerified: true,
       taxRateBps: 500,
       taxInclusive: true,
     });
@@ -51,6 +53,77 @@ describe('Monetary & Tax Calculations (Integer Paise)', () => {
     });
     expect(res.taxAmountPaise).toBe(0);
     expect(res.grandTotalPaise).toBe(65000);
+  });
+
+  it('applies a 50% loyalty discount before an owner-verified CGST and SGST calculation', () => {
+    const res = calculateBillTotals({
+      subtotalPaise: 100000,
+      discountPaise: 0,
+      loyaltyDiscountPaise: 50000,
+      serviceChargeBps: 0,
+      taxEnabled: true,
+      taxVerified: true,
+      taxRateBps: 1800,
+      taxInclusive: false,
+      taxTreatment: 'cgst_sgst',
+      taxDiscountReducesTaxableValue: true,
+    });
+
+    expect(res.taxablePaise).toBe(50000);
+    expect(res.taxAmountPaise).toBe(9000);
+    expect(res.taxBreakdown).toEqual([
+      { name: 'CGST', rate_bps: 900, amount_paise: 4500, inclusive: false },
+      { name: 'SGST', rate_bps: 900, amount_paise: 4500, inclusive: false },
+    ]);
+    expect(res.grandTotalPaise).toBe(59000);
+  });
+
+  it('extracts inclusive GST from the discounted subtotal and leaves unverified tax inactive', () => {
+    const inclusive = calculateBillTotals({
+      subtotalPaise: 100000,
+      discountPaise: 0,
+      loyaltyDiscountPaise: 50000,
+      serviceChargeBps: 0,
+      taxEnabled: true,
+      taxVerified: true,
+      taxRateBps: 1800,
+      taxInclusive: true,
+      taxTreatment: 'single',
+    });
+    expect(inclusive.taxablePaise).toBe(42373);
+    expect(inclusive.taxAmountPaise).toBe(7627);
+    expect(inclusive.grandTotalPaise).toBe(50000);
+
+    const unverified = calculateBillTotals({
+      subtotalPaise: 100000,
+      discountPaise: 0,
+      loyaltyDiscountPaise: 50000,
+      serviceChargeBps: 0,
+      taxEnabled: true,
+      taxVerified: false,
+      taxRateBps: 1800,
+      taxInclusive: false,
+    });
+    expect(unverified.taxAmountPaise).toBe(0);
+    expect(unverified.grandTotalPaise).toBe(50000);
+  });
+
+  it('keeps loyalty discounts out of the GST base when the verified treatment requires it', () => {
+    const res = calculateBillTotals({
+      subtotalPaise: 100000,
+      discountPaise: 0,
+      loyaltyDiscountPaise: 50000,
+      serviceChargeBps: 0,
+      taxEnabled: true,
+      taxVerified: true,
+      taxRateBps: 1800,
+      taxInclusive: false,
+      taxDiscountReducesTaxableValue: false,
+    });
+
+    expect(res.taxablePaise).toBe(100000);
+    expect(res.taxAmountPaise).toBe(18000);
+    expect(res.grandTotalPaise).toBe(68000);
   });
 });
 
@@ -85,6 +158,9 @@ describe('Server/Client PDF Invoice Generation', () => {
     },
     subtotal_paise: 120000,
     discount_paise: 0,
+    loyalty_discount_paise: 0,
+    taxable_paise: 120000,
+    loyalty_reward_id: null,
     discount_reason: '',
     tax_rate_bps: 500,
     tax_amount_paise: 6000,

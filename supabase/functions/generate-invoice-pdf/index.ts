@@ -148,7 +148,7 @@ Deno.serve(async (req) => {
 
     lines.push("------------------------------------------------------------");
     lines.push(
-      `Subtotal:           ${
+      `Original food subtotal: ${
         formatMoney(bill.subtotal_paise, snap.currency_symbol)
       }`,
     );
@@ -159,6 +159,20 @@ Deno.serve(async (req) => {
         }`,
       );
     }
+    if (Number(bill.loyalty_discount_paise ?? 0) > 0) {
+      lines.push(
+        `50% RK Rewards discount: -${
+          formatMoney(bill.loyalty_discount_paise, snap.currency_symbol)
+        }`,
+      );
+    }
+    if (bill.taxable_paise !== null) {
+      lines.push(
+        `Taxable value:      ${
+          formatMoney(bill.taxable_paise, snap.currency_symbol)
+        }`,
+      );
+    }
     if (bill.service_charge_paise > 0) {
       lines.push(
         `Service Charge:     ${
@@ -166,12 +180,15 @@ Deno.serve(async (req) => {
         }`,
       );
     }
-    if (bill.tax_amount_paise > 0) {
+    for (const tax of bill.tax_breakdown ?? []) {
       lines.push(
-        `Tax (${(bill.tax_rate_bps / 100).toFixed(2)}%):       ${
-          formatMoney(bill.tax_amount_paise, snap.currency_symbol)
-        }`,
+        `${tax.name} (${(tax.rate_bps / 100).toFixed(2)}%${
+          tax.inclusive ? ", included" : ""
+        }): ${formatMoney(tax.amount_paise, snap.currency_symbol)}`,
       );
+    }
+    if (bill.loyalty_reward_id) {
+      lines.push(`RK Rewards ID:       ${bill.loyalty_reward_id}`);
     }
     lines.push(
       `GRAND TOTAL:        ${

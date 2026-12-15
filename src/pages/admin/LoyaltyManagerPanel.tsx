@@ -12,12 +12,8 @@ interface LoyaltyReportResponse {
 }
 
 export function LoyaltyManagerPanel() {
-  const [discountType, setDiscountType] = useState<'percentage' | 'fixed'>('percentage');
-  const [discountValue, setDiscountValue] = useState('');
   const [minimumBill, setMinimumBill] = useState('0');
-  const [maximumDiscount, setMaximumDiscount] = useState('0');
   const [validityDays, setValidityDays] = useState('30');
-  const [combine, setCombine] = useState(false);
   const [search, setSearch] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [report, setReport] = useState<LoyaltyReportResponse | null>(null);
@@ -32,12 +28,8 @@ export function LoyaltyManagerPanel() {
         .eq('singleton_key', true)
         .maybeSingle();
       if (data) {
-        setDiscountType(data.discount_type === 'fixed' ? 'fixed' : 'percentage');
-        setDiscountValue(data.is_configured ? String(data.discount_value) : '');
         setMinimumBill((data.minimum_bill_paise / 100).toFixed(2));
-        setMaximumDiscount((data.maximum_discount_paise / 100).toFixed(2));
         setValidityDays(String(data.validity_days));
-        setCombine(data.can_combine_discounts === true);
       }
     }
   }, []);
@@ -48,18 +40,12 @@ export function LoyaltyManagerPanel() {
 
   const saveSettings = async (event: React.FormEvent) => {
     event.preventDefault();
-    const value = discountType === 'percentage'
-      ? Number(discountValue)
-      : Math.round(Number(discountValue) * 100);
     const res = await invokeEdgeFunction('loyalty-manage', {
       action: 'configure',
-      discount_type: discountType,
-      discount_value: value,
       minimum_bill_paise: Math.round(Number(minimumBill) * 100),
-      maximum_discount_paise: Math.round(Number(maximumDiscount) * 100),
       validity_days: Number(validityDays),
       applies_to_next_bill: true,
-      can_combine_discounts: combine,
+      can_combine_discounts: false,
     });
     setFeedback(res.error ?? 'Loyalty discount configuration saved.');
     await load();
@@ -89,7 +75,7 @@ export function LoyaltyManagerPanel() {
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-2xl font-semibold">Digital Loyalty Management</h2>
-        <p className="text-xs text-[#656058]">Six eligible visits unlock one owner-configured digital discount reward.</p>
+        <p className="text-xs text-[#656058]">Six eligible completed visits unlock one 50% discount on the next eligible visit's food subtotal.</p>
       </div>
       {feedback ? <div role="status" className="rounded-xl border border-[#C9A45C] bg-[#F2ECE1] p-3 text-xs font-semibold">{feedback}</div> : null}
 
@@ -103,12 +89,9 @@ export function LoyaltyManagerPanel() {
       <form onSubmit={saveSettings} className="grid gap-4 rounded-2xl border border-[#E4DCCD] bg-white p-5 text-xs sm:grid-cols-2 lg:grid-cols-3">
         <div className="sm:col-span-3 flex items-center gap-2"><Settings className="h-4 w-4" /><h3 className="text-sm font-bold">Reward Configuration</h3></div>
         <label><span className="mb-1 block font-semibold">Stamp threshold</span><input value="6" readOnly className="min-h-10 w-full rounded-xl border border-[#E4DCCD] bg-stone-100 px-3" /></label>
-        <label><span className="mb-1 block font-semibold">Discount type</span><select value={discountType} onChange={(event) => setDiscountType(event.target.value as 'percentage' | 'fixed')} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3"><option value="percentage">Percentage</option><option value="fixed">Fixed rupee amount</option></select></label>
-        <label><span className="mb-1 block font-semibold">{discountType === 'percentage' ? 'Discount (%)' : 'Discount (₹)'}</span><input required type="number" min="0.01" step="0.01" value={discountValue} onChange={(event) => setDiscountValue(event.target.value)} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" /></label>
-        <label><span className="mb-1 block font-semibold">Minimum bill (₹)</span><input type="number" min="0" step="0.01" value={minimumBill} onChange={(event) => setMinimumBill(event.target.value)} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" /></label>
-        <label><span className="mb-1 block font-semibold">Maximum discount (₹)</span><input type="number" min="0" step="0.01" value={maximumDiscount} onChange={(event) => setMaximumDiscount(event.target.value)} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" /></label>
+        <label><span className="mb-1 block font-semibold">Next-visit discount</span><input value="50% of eligible food subtotal" readOnly className="min-h-10 w-full rounded-xl border border-[#E4DCCD] bg-stone-100 px-3" /></label>
+        <label><span className="mb-1 block font-semibold">Minimum eligible food subtotal (₹)</span><input type="number" min="0" step="0.01" value={minimumBill} onChange={(event) => setMinimumBill(event.target.value)} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" /></label>
         <label><span className="mb-1 block font-semibold">Validity (days)</span><input type="number" min="1" value={validityDays} onChange={(event) => setValidityDays(event.target.value)} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" /></label>
-        <label className="flex items-center gap-2 sm:col-span-3"><input type="checkbox" checked={combine} onChange={(event) => setCombine(event.target.checked)} />Allow combining with other discounts</label>
         <button type="submit" className="min-h-11 rounded-xl bg-[#141416] px-4 text-xs font-semibold text-[#E6C98B] sm:col-span-3">Save Loyalty Configuration</button>
       </form>
 

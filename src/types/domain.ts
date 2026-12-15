@@ -124,6 +124,10 @@ export interface RestaurantSettings {
   tax_name: string;
   tax_rate_bps: number;
   tax_inclusive: boolean;
+  tax_treatment: 'single' | 'cgst_sgst';
+  tax_discount_reduces_taxable_value: boolean;
+  tax_verified: boolean;
+  tax_verification_reference: string;
   service_charge_bps: number;
   invoice_prefix: string;
   invoice_footer: string;
@@ -354,6 +358,9 @@ export interface Bill {
   };
   subtotal_paise: number;
   discount_paise: number;
+  loyalty_discount_paise: number;
+  taxable_paise: number | null;
+  loyalty_reward_id: string | null;
   discount_reason: string;
   tax_rate_bps: number;
   tax_amount_paise: number;

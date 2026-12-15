@@ -12,6 +12,15 @@ export function SettingsPanel() {
   const [servicePct, setServicePct] = useState('0');
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const updateTaxConfiguration = (updates: Partial<RestaurantSettings>) => {
+    setForm((current) => ({
+      ...current,
+      ...updates,
+      tax_verified: false,
+      tax_verification_reference: '',
+    }));
+  };
+
   useEffect(() => {
     if (!supabase) return;
     supabase
@@ -38,6 +47,13 @@ export function SettingsPanel() {
 
     const taxRateBps = Math.round(Number.parseFloat(taxRatePct || '0') * 100);
     const serviceBps = Math.round(Number.parseFloat(servicePct || '0') * 100);
+    if (
+      form.tax_enabled &&
+      (!form.tax_verified || !form.tax_verification_reference.trim() || taxRateBps <= 0)
+    ) {
+      setFeedback('Tax can only be enabled after a tax professional has verified a positive rate and treatment. Enter the verification reference and confirm it below.');
+      return;
+    }
 
     const { error } = await supabase
       .from('restaurant_settings')
@@ -56,6 +72,10 @@ export function SettingsPanel() {
         tax_name: form.tax_name.trim() || 'Tax',
         tax_rate_bps: taxRateBps,
         tax_inclusive: form.tax_inclusive,
+        tax_treatment: form.tax_treatment,
+        tax_discount_reduces_taxable_value: form.tax_discount_reduces_taxable_value,
+        tax_verified: form.tax_verified,
+        tax_verification_reference: form.tax_verification_reference.trim(),
         service_charge_bps: serviceBps,
         invoice_prefix: form.invoice_prefix.trim() || 'INV',
         invoice_footer: form.invoice_footer.trim(),
@@ -69,14 +89,26 @@ export function SettingsPanel() {
       return;
     }
 
-    await supabase.from('audit_logs').insert({
+    const { error: auditError } = await supabase.from('audit_logs').insert({
       actor_id: profile.id,
       actor_role: profile.role_code,
       action: 'settings.updated',
       entity_type: 'restaurant_settings',
       entity_id: form.id,
-      after_state: { brand_name: form.brand_name, tax_enabled: form.tax_enabled, tax_rate_bps: taxRateBps },
+      after_state: {
+        brand_name: form.brand_name,
+        tax_enabled: form.tax_enabled,
+        tax_rate_bps: taxRateBps,
+        tax_treatment: form.tax_treatment,
+        tax_discount_reduces_taxable_value: form.tax_discount_reduces_taxable_value,
+        tax_verified: form.tax_verified,
+        tax_verification_reference: form.tax_verification_reference.trim(),
+      },
     });
+    if (auditError) {
+      setFeedback(`Settings were saved, but the audit record failed: ${auditError.message}`);
+      return;
+    }
 
     setFeedback('Restaurant, tax, and receipt configuration saved.');
   };
@@ -86,7 +118,7 @@ export function SettingsPanel() {
       <div>
         <h2 className="font-display text-2xl font-semibold">Restaurant Identity, Tax & Integrations</h2>
         <p className="text-xs text-[#656058]">
-          Tax rates, registration numbers, and business address remain unassumed until verified and saved by the owner/accountant.
+          No tax rate or treatment is assumed. Keep tax disabled until a qualified tax professional verifies this restaurant's rate, price treatment and place-of-supply handling.
         </p>
       </div>
 
@@ -125,15 +157,29 @@ export function SettingsPanel() {
         </div>
         <label className="flex items-center gap-2 font-semibold sm:col-span-3">
           <input type="checkbox" checked={form.tax_enabled} onChange={(e) => setForm({ ...form, tax_enabled: e.target.checked })} />
-          Enable Tax Calculation on Consolidated Invoices
+          Enable professionally verified tax calculation on new invoices
         </label>
         <div>
-          <label className="mb-1 block font-semibold">Tax Label (e.g. GST / VAT)</label>
-          <input value={form.tax_name} onChange={(e) => setForm({ ...form, tax_name: e.target.value })} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
+          <label className="mb-1 block font-semibold">Tax label</label>
+          <input value={form.tax_name} onChange={(e) => updateTaxConfiguration({ tax_name: e.target.value })} placeholder="GST" className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
         </div>
         <div>
-          <label className="mb-1 block font-semibold">Tax Rate (%)</label>
-          <input type="number" step="0.01" min="0" max="50" value={taxRatePct} onChange={(e) => setTaxRatePct(e.target.value)} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
+          <label className="mb-1 block font-semibold">Verified total tax rate (%)</label>
+          <input type="number" step="0.01" min="0" max="50" value={taxRatePct} onChange={(e) => {
+            setTaxRatePct(e.target.value);
+            updateTaxConfiguration({});
+          }} className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
+        </div>
+        <div>
+          <label className="mb-1 block font-semibold">GST treatment / supply type</label>
+          <select
+            value={form.tax_treatment}
+            onChange={(e) => updateTaxConfiguration({ tax_treatment: e.target.value as RestaurantSettings['tax_treatment'] })}
+            className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3"
+          >
+            <option value="single">Single GST component (e.g. verified IGST)</option>
+            <option value="cgst_sgst">Intra-state CGST + SGST split</option>
+          </select>
         </div>
         <div>
           <label className="mb-1 block font-semibold">Service Charge (%)</label>
@@ -146,6 +192,40 @@ export function SettingsPanel() {
         <div>
           <label className="mb-1 block font-semibold">Tax Registration Number</label>
           <input value={form.tax_registration_number} onChange={(e) => setForm({ ...form, tax_registration_number: e.target.value })} placeholder="Owner/accountant verified ID" className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3" />
+        </div>
+        <label className="flex items-center gap-2 font-semibold sm:col-span-3">
+          <input type="checkbox" checked={form.tax_inclusive} onChange={(e) => updateTaxConfiguration({ tax_inclusive: e.target.checked })} />
+          Menu prices are GST-inclusive (only if confirmed by the tax professional)
+        </label>
+        <div className="sm:col-span-3">
+          <label className="mb-1 block font-semibold">Tax professional verification reference</label>
+          <input
+            value={form.tax_verification_reference}
+            onChange={(e) => setForm({ ...form, tax_verification_reference: e.target.value })}
+            placeholder="Verification date and advisor/reference"
+            className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3"
+          />
+        </div>
+        <label className="flex items-start gap-2 font-semibold sm:col-span-3">
+          <input
+            type="checkbox"
+            checked={form.tax_verified}
+            onChange={(e) => setForm({ ...form, tax_verified: e.target.checked })}
+          />
+          <span>I confirm the tax professional verified this rate, GST component treatment, price inclusion setting, and loyalty-discount taxable-value treatment for RK RESTAURANT.</span>
+        </label>
+        <div className="sm:col-span-3">
+          <label className="mb-1 block font-semibold">Tax professional's treatment of the loyalty discount</label>
+          <select
+            value={form.tax_discount_reduces_taxable_value ? 'reduces' : 'does_not_reduce'}
+            onChange={(e) => updateTaxConfiguration({
+              tax_discount_reduces_taxable_value: e.target.value === 'reduces',
+            })}
+            className="min-h-10 w-full rounded-xl border border-[#E4DCCD] px-3"
+          >
+            <option value="reduces">Discount reduces the taxable value before GST</option>
+            <option value="does_not_reduce">Discount does not reduce the taxable value (tax remains on pre-loyalty amount)</option>
+          </select>
         </div>
         <div className="sm:col-span-3">
           <label className="mb-1 block font-semibold">Invoice Footer</label>

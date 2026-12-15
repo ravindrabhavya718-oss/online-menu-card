@@ -80,7 +80,7 @@ export function ReceiptView({ bill }: ReceiptViewProps) {
 
       <div className="mt-3 space-y-1 border-t border-dashed border-stone-400 pt-2">
         <div className="flex justify-between">
-          <span>Subtotal</span>
+          <span>Original food subtotal</span>
           <span>{formatPaise(bill.subtotal_paise, symbol)}</span>
         </div>
         {bill.discount_paise > 0 ? (
@@ -89,16 +89,40 @@ export function ReceiptView({ bill }: ReceiptViewProps) {
             <span>-{formatPaise(bill.discount_paise, symbol)}</span>
           </div>
         ) : null}
+        {bill.loyalty_discount_paise > 0 ? (
+          <div className="flex justify-between text-emerald-800">
+            <span>50% RK Rewards discount</span>
+            <span>-{formatPaise(bill.loyalty_discount_paise, symbol)}</span>
+          </div>
+        ) : null}
+        {bill.taxable_paise !== null ? (
+          <div className="flex justify-between">
+            <span>GST taxable value</span>
+            <span>{formatPaise(bill.taxable_paise, symbol)}</span>
+          </div>
+        ) : null}
         {bill.service_charge_paise > 0 ? (
           <div className="flex justify-between">
             <span>Service Charge</span>
             <span>{formatPaise(bill.service_charge_paise, symbol)}</span>
           </div>
         ) : null}
-        {bill.tax_amount_paise > 0 ? (
-          <div className="flex justify-between">
-            <span>Tax ({(bill.tax_rate_bps / 100).toFixed(2)}%)</span>
+        {bill.tax_breakdown.map((line) => (
+          <div key={line.name} className="flex justify-between">
+            <span>{line.name} ({(line.rate_bps / 100).toFixed(line.rate_bps % 100 ? 3 : 2)}%{line.inclusive ? ', included' : ''})</span>
+            <span>{formatPaise(line.amount_paise, symbol)}</span>
+          </div>
+        ))}
+        {bill.tax_breakdown.length > 1 ? (
+          <div className="flex justify-between font-semibold">
+            <span>GST total</span>
             <span>{formatPaise(bill.tax_amount_paise, symbol)}</span>
+          </div>
+        ) : null}
+        {bill.loyalty_reward_id ? (
+          <div className="flex justify-between text-[10px]">
+            <span>RK Rewards ID</span>
+            <span>{bill.loyalty_reward_id}</span>
           </div>
         ) : null}
         <div className="flex justify-between border-t border-stone-800 pt-1 text-sm font-bold">

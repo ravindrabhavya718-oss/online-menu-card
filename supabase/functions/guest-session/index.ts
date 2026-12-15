@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
     const { data: bill } = await supabase
       .from("bills")
       .select(
-        "id, invoice_number, status, restaurant_snapshot, subtotal_paise, discount_paise, tax_rate_bps, tax_amount_paise, tax_breakdown, service_charge_paise, grand_total_paise, amount_paid_paise, outstanding_paise, finalized_at, bill_items(id, item_name_snapshot, quantity, unit_price_paise, addons_total_paise, line_total_paise), payments(id, channel, method, amount_paise, status, gateway_payment_id, captured_at)",
+        "id, invoice_number, status, restaurant_snapshot, subtotal_paise, discount_paise, loyalty_discount_paise, taxable_paise, loyalty_reward_id, tax_rate_bps, tax_amount_paise, tax_breakdown, service_charge_paise, grand_total_paise, amount_paid_paise, outstanding_paise, finalized_at, bill_items(id, item_name_snapshot, quantity, unit_price_paise, addons_total_paise, line_total_paise), payments(id, channel, method, amount_paise, status, gateway_payment_id, captured_at)",
       )
       .eq("table_session_id", session.id)
       .neq("status", "cancelled")
