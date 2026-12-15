@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { invokeEdgeFunction, supabase } from '../../lib/supabase';
+import { getGoogleProviderStatus, invokeEdgeFunction, supabase } from '../../lib/supabase';
 import type {
   LoyaltyAccount,
   LoyaltyCycle,
@@ -91,6 +91,10 @@ export function CustomerLoyaltyPage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [card, setCard] = useState<LoyaltyCardResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleProviderStatus, setGoogleProviderStatus] = useState<{
+    enabled: boolean;
+    error: string | null;
+  } | null>(null);
   const [cardLoading, setCardLoading] = useState(false);
   const [stampNotice, setStampNotice] = useState<{ id: string; message: string } | null>(null);
   const seenStampNoticeIds = useRef(new Set<string>());
@@ -99,6 +103,20 @@ export function CustomerLoyaltyPage() {
   const customerUserId = user?.id;
   const currentCustomerUserId = useRef(customerUserId);
   currentCustomerUserId.current = customerUserId;
+
+  useEffect(() => {
+    if (!googleOAuthEnabled) {
+      setGoogleProviderStatus(null);
+      return;
+    }
+    let active = true;
+    void getGoogleProviderStatus().then((status) => {
+      if (active) setGoogleProviderStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [googleOAuthEnabled]);
 
   const loadCard = useCallback(async (backgroundRefresh = false) => {
     if (!customerUserId) return;
@@ -158,6 +176,13 @@ export function CustomerLoyaltyPage() {
       setFeedback('Supabase backend is not configured.');
       return;
     }
+    if (!googleProviderStatus?.enabled) {
+      setFeedback(
+        googleProviderStatus?.error ??
+          'Google sign-in is unavailable because the Google provider is not enabled in the configured Supabase project.',
+      );
+      return;
+    }
     setBusy(true);
     const redirectTo = new URL(
       `${import.meta.env.BASE_URL}loyalty${window.location.search}`,
@@ -190,7 +215,7 @@ export function CustomerLoyaltyPage() {
           <section className="mt-6 space-y-4 rounded-3xl border border-[#C9A45C]/40 bg-[#1D1D21] p-6">
             <p className="text-sm font-semibold">{copy.signIn}</p>
             <button
-              disabled={busy || !googleOAuthEnabled}
+              disabled={busy || !googleOAuthEnabled || googleProviderStatus?.enabled !== true}
               type="button"
               onClick={() => void signInWithGoogle()}
               className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 text-sm font-semibold text-[#141416] disabled:cursor-not-allowed disabled:opacity-50"
@@ -205,6 +230,14 @@ export function CustomerLoyaltyPage() {
             </button>
             {!googleOAuthEnabled ? (
               <p className="text-xs text-[#D7D0C4]">{copy.setupPending}</p>
+            ) : googleProviderStatus?.error ? (
+              <p role="alert" className="text-xs text-rose-200">
+                Google provider check failed: {googleProviderStatus.error}
+              </p>
+            ) : googleProviderStatus && !googleProviderStatus.enabled ? (
+              <p role="alert" className="text-xs text-rose-200">
+                Google sign-in is disabled in this Supabase project. Enable the Google provider in Supabase Auth before continuing.
+              </p>
             ) : null}
           </section>
         ) : (

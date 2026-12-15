@@ -24,8 +24,24 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Validate backend configuration and build
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ]; then
+            echo "::error::Set the VITE_SUPABASE_URL Actions variable to the Supabase project URL."
+            exit 1
+          fi
+          if [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set the VITE_SUPABASE_ANON_KEY Actions variable to the project's public anon/publishable key."
+            exit 1
+          fi
+          if [ "$VITE_SUPABASE_URL" != "https://zivcagztbmrwezllmixu.supabase.co" ]; then
+            echo "::error::VITE_SUPABASE_URL must point to the verified RK RESTAURANT project zivcagztbmrwezllmixu."
+            exit 1
+          fi
+          npm run build
         env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_GOOGLE_OAUTH_ENABLED: ${{ vars.VITE_GOOGLE_OAUTH_ENABLED || 'false' }}
       - run: cp dist/index.html dist/404.html
       - name: Upload GitHub Pages artifact

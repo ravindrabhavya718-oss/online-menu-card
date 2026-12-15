@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../context/LanguageContext';
 import { CustomerLoyaltyPage } from '../pages/customer/CustomerLoyaltyPage';
 
-const { invokeEdgeFunction } = vi.hoisted(() => ({
+const { getGoogleProviderStatus, invokeEdgeFunction } = vi.hoisted(() => ({
+  getGoogleProviderStatus: vi.fn(),
   invokeEdgeFunction: vi.fn(),
 }));
 
@@ -20,6 +21,7 @@ vi.mock('../context/AuthContext', () => ({
 }));
 
 vi.mock('../lib/supabase', () => ({
+  getGoogleProviderStatus,
   invokeEdgeFunction,
   supabase: null,
 }));
@@ -65,11 +67,13 @@ function cardResponse(stampCount: number, notifications: Array<Record<string, un
 describe('customer loyalty card refresh', () => {
   afterEach(() => {
     vi.useRealTimers();
+    getGoogleProviderStatus.mockReset();
     invokeEdgeFunction.mockReset();
   });
 
   it('refreshes the saved card and announces a new stamp without reloading', async () => {
     vi.useFakeTimers();
+    getGoogleProviderStatus.mockResolvedValue({ enabled: false, error: 'not configured' });
     invokeEdgeFunction
       .mockResolvedValueOnce({ data: cardResponse(0), error: null, status: 200 })
       .mockResolvedValue({

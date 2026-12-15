@@ -67,6 +67,26 @@ describe('Staff onboarding', () => {
     expect(screen.queryByLabelText('Owner Name')).not.toBeInTheDocument();
   });
 
+  it('shows the backend function error when Owner Setup status cannot be reached', async () => {
+    mockUseAuth.mockReturnValue({ configured: true });
+    mockInvoke.mockResolvedValue({
+      data: null,
+      error: 'Function not found: staff-manage',
+      status: 404,
+    });
+
+    render(
+      <MemoryRouter>
+        <OwnerSetupPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Function not found: staff-manage',
+    );
+    expect(screen.queryByLabelText('Owner Name')).not.toBeInTheDocument();
+  });
+
   it('requires an authenticated invitation session before offering password setup', () => {
     mockUseAuth.mockReturnValue({
       user: null,
