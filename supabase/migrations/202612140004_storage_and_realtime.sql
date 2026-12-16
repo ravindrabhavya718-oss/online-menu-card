@@ -12,10 +12,12 @@ VALUES (
 )
 ON CONFLICT (id) DO NOTHING;
 
+DROP POLICY IF EXISTS "Public view menu media" ON storage.objects;
 CREATE POLICY "Public view menu media"
   ON storage.objects FOR SELECT
   USING (bucket_id = 'menu-media');
 
+DROP POLICY IF EXISTS "Owner and manager upload menu media" ON storage.objects;
 CREATE POLICY "Owner and manager upload menu media"
   ON storage.objects FOR INSERT
   WITH CHECK (
@@ -23,6 +25,7 @@ CREATE POLICY "Owner and manager upload menu media"
     AND public.has_staff_role(ARRAY['owner', 'manager'])
   );
 
+DROP POLICY IF EXISTS "Owner and manager delete menu media" ON storage.objects;
 CREATE POLICY "Owner and manager delete menu media"
   ON storage.objects FOR DELETE
   USING (
@@ -31,9 +34,31 @@ CREATE POLICY "Owner and manager delete menu media"
   );
 
 -- Enable Realtime on operational tables
-ALTER PUBLICATION supabase_realtime ADD TABLE public.orders;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.order_items;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.table_sessions;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.dining_tables;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.bills;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.payments;
+DO $$
+DECLARE
+  r TEXT;
+BEGIN
+  FOREACH r IN ARRAY ARRAY[
+    'orders',
+    'order_items',
+    'table_sessions',
+    'dining_tables',
+    'bills',
+    'payments'
+  ]
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime'
+        AND schemaname = 'public'
+        AND tablename = r
+    ) THEN
+      EXECUTE format(
+        'ALTER PUBLICATION supabase_realtime ADD TABLE public.%I',
+        r
+      );
+    END IF;
+  END LOOP;
+END;
+$$;

@@ -66,6 +66,67 @@ ALTER TABLE public.payment_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.refunds ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
+-- This migration is also used to repair partially provisioned databases.
+-- Drop only policies created by this migration before recreating a complete set.
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  FOR r IN
+    SELECT schemaname, tablename, policyname
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND policyname IN (
+        'Public read non-secret restaurant branding',
+        'Owner manage restaurant settings',
+        'Public read active categories',
+        'Owner and manager manage categories',
+        'Public read published menu items',
+        'Owner and manager manage menu items',
+        'Public read approved menu translations',
+        'Owner and manager manage translations',
+        'Public read menu item images',
+        'Owner and manager manage menu images',
+        'Public read menu addons',
+        'Owner and manager manage menu addons',
+        'Active staff read kitchen stations',
+        'Owner and manager manage kitchen stations',
+        'Staff read roles',
+        'Staff read own profile or owner/manager read all',
+        'Owner manage staff profiles',
+        'Staff read dining tables',
+        'Owner and manager manage dining tables',
+        'Waiter and cashier update table occupancy',
+        'Owner and manager manage qr tokens',
+        'Staff read table sessions',
+        'Front-of-house manage table sessions',
+        'Staff read orders',
+        'Staff create or update orders',
+        'Staff read order items',
+        'Staff update order items',
+        'Staff read and write kitchen events',
+        'Finance roles read bills',
+        'Cashier manager owner create and manage bills',
+        'Finance roles read bill items',
+        'Cashier manager owner manage bill items',
+        'Finance roles read payments',
+        'Cashier manager owner manage payments',
+        'Owner and manager read payment events',
+        'Owner and manager manage refunds',
+        'Owner and manager read audit logs',
+        'Active staff append audit logs'
+      )
+  LOOP
+    EXECUTE format(
+      'DROP POLICY IF EXISTS %I ON %I.%I',
+      r.policyname,
+      r.schemaname,
+      r.tablename
+    );
+  END LOOP;
+END;
+$$;
+
 -- ============================================================================
 -- Public Read-Only Policies (Restricted to published menu & branding)
 -- Notice: Kitchen staff do NOT get confidential financial/gateway settings via profiles;

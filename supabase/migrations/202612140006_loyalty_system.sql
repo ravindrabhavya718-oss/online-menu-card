@@ -166,6 +166,41 @@ ALTER TABLE public.loyalty_redemptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_adjustments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loyalty_notifications ENABLE ROW LEVEL SECURITY;
 
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  FOR r IN
+    SELECT schemaname, tablename, policyname
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND policyname IN (
+        'Customer reads own loyalty account',
+        'Customer reads own cycles',
+        'Customer reads own stamps',
+        'Customer reads own rewards',
+        'Customer reads own redemptions',
+        'Customer reads own notifications',
+        'Staff reads loyalty settings',
+        'Owner and manager manage loyalty settings',
+        'Staff reads loyalty accounts',
+        'Staff reads loyalty cycles',
+        'Staff reads loyalty stamps',
+        'Staff reads loyalty rewards',
+        'Staff reads loyalty redemptions',
+        'Staff reads loyalty adjustments'
+      )
+  LOOP
+    EXECUTE format(
+      'DROP POLICY IF EXISTS %I ON %I.%I',
+      r.policyname,
+      r.schemaname,
+      r.tablename
+    );
+  END LOOP;
+END;
+$$;
+
 CREATE POLICY "Customer reads own loyalty account"
   ON public.loyalty_accounts FOR SELECT
   USING (customer_user_id = auth.uid());

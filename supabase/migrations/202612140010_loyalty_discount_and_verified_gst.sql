@@ -448,7 +448,7 @@ DROP FUNCTION public.consolidate_and_finalize_bill(
   UUID, INTEGER, TEXT, UUID, TEXT
 );
 
-CREATE FUNCTION public.consolidate_and_finalize_bill(
+CREATE OR REPLACE FUNCTION public.consolidate_and_finalize_bill(
   p_table_session_id UUID,
   p_discount_paise INTEGER,
   p_discount_reason TEXT,
@@ -588,6 +588,8 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS trg_complete_loyalty_reward_after_bill_payment
+  ON public.bills;
 CREATE TRIGGER trg_complete_loyalty_reward_after_bill_payment
   AFTER UPDATE OF status ON public.bills
   FOR EACH ROW
@@ -615,6 +617,8 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS trg_release_loyalty_reward_for_cancelled_bill
+  ON public.bills;
 CREATE TRIGGER trg_release_loyalty_reward_for_cancelled_bill
   AFTER UPDATE OF status ON public.bills
   FOR EACH ROW

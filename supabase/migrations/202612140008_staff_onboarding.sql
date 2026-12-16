@@ -3,9 +3,20 @@
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS account_status TEXT NOT NULL DEFAULT 'active';
 
-ALTER TABLE public.profiles
-  ADD CONSTRAINT profiles_account_status_check
-  CHECK (account_status IN ('pending', 'active', 'suspended', 'deactivated'));
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'profiles_account_status_check'
+      AND conrelid = 'public.profiles'::regclass
+  ) THEN
+    ALTER TABLE public.profiles
+      ADD CONSTRAINT profiles_account_status_check
+      CHECK (account_status IN ('pending', 'active', 'suspended', 'deactivated'));
+  END IF;
+END;
+$$;
 
 UPDATE public.profiles
 SET account_status = CASE WHEN is_active THEN 'active' ELSE 'deactivated' END;
@@ -16,7 +27,7 @@ UPDATE public.profiles
 SET account_status = 'deactivated'
 WHERE role_code <> 'owner';
 
-CREATE TABLE public.owner_setup_state (
+CREATE TABLE IF NOT EXISTS public.owner_setup_state (
   singleton_key BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton_key = TRUE),
   owner_user_id UUID NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   completed_at TIMESTAMPTZ NULL
@@ -39,7 +50,7 @@ FROM (
 WHERE state.singleton_key = TRUE
   AND state.owner_user_id IS NULL;
 
-CREATE TABLE public.staff_invitations (
+CREATE TABLE IF NOT EXISTS public.staff_invitations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   auth_user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
@@ -56,11 +67,11 @@ CREATE TABLE public.staff_invitations (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX staff_invitations_one_pending_per_email
+CREATE UNIQUE INDEX IF NOT EXISTS staff_invitations_one_pending_per_email
   ON public.staff_invitations (lower(email))
   WHERE status = 'pending';
 
-CREATE INDEX staff_invitations_user_status
+CREATE INDEX IF NOT EXISTS staff_invitations_user_status
   ON public.staff_invitations (auth_user_id, status, created_at DESC);
 
 CREATE OR REPLACE FUNCTION public.sync_profile_account_status()
@@ -139,6 +150,7 @@ $$;
 ALTER TABLE public.owner_setup_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_invitations ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Owner reads staff invitations" ON public.staff_invitations;
 CREATE POLICY "Owner reads staff invitations"
   ON public.staff_invitations FOR SELECT
   USING (public.has_staff_role(ARRAY['owner']));
@@ -155,13 +167,36 @@ REVOKE ALL ON FUNCTION public.sync_profile_account_status()
   FROM PUBLIC, anon, authenticated;
 
 -- Keep the existing transactional RPC behavior behind caller-identity guards.
-ALTER FUNCTION public.create_dinein_order(UUID, TEXT, TEXT, UUID, TEXT, JSONB)
-  RENAME TO create_dinein_order_internal;
-ALTER FUNCTION public.consolidate_and_finalize_bill(UUID, INTEGER, TEXT, UUID, TEXT)
-  RENAME TO consolidate_and_finalize_bill_internal;
-ALTER FUNCTION public.record_payment_settlement(
-  UUID, TEXT, TEXT, INTEGER, TEXT, TEXT, TEXT, BOOLEAN, UUID, TEXT, JSONB
-) RENAME TO record_payment_settlement_internal;
+DO $$
+BEGIN
+  IF to_regprocedure('public.create_dinein_order(uuid,text,text,uuid,text,jsonb)')
+       IS NOT NULL
+     AND to_regprocedure('public.create_dinein_order_internal(uuid,text,text,uuid,text,jsonb)')
+       IS NULL THEN
+    ALTER FUNCTION public.create_dinein_order(UUID, TEXT, TEXT, UUID, TEXT, JSONB)
+      RENAME TO create_dinein_order_internal;
+  END IF;
+
+  IF to_regprocedure('public.consolidate_and_finalize_bill(uuid,integer,text,uuid,text)')
+       IS NOT NULL
+     AND to_regprocedure('public.consolidate_and_finalize_bill_internal(uuid,integer,text,uuid,text)')
+       IS NULL THEN
+    ALTER FUNCTION public.consolidate_and_finalize_bill(UUID, INTEGER, TEXT, UUID, TEXT)
+      RENAME TO consolidate_and_finalize_bill_internal;
+  END IF;
+
+  IF to_regprocedure(
+       'public.record_payment_settlement(uuid,text,text,integer,text,text,text,boolean,uuid,text,jsonb)'
+     ) IS NOT NULL
+     AND to_regprocedure(
+       'public.record_payment_settlement_internal(uuid,text,text,integer,text,text,text,boolean,uuid,text,jsonb)'
+     ) IS NULL THEN
+    ALTER FUNCTION public.record_payment_settlement(
+      UUID, TEXT, TEXT, INTEGER, TEXT, TEXT, TEXT, BOOLEAN, UUID, TEXT, JSONB
+    ) RENAME TO record_payment_settlement_internal;
+  END IF;
+END;
+$$;
 
 REVOKE ALL ON FUNCTION public.create_dinein_order_internal(UUID, TEXT, TEXT, UUID, TEXT, JSONB)
   FROM PUBLIC, anon, authenticated, service_role;
@@ -171,7 +206,7 @@ REVOKE ALL ON FUNCTION public.record_payment_settlement_internal(
   UUID, TEXT, TEXT, INTEGER, TEXT, TEXT, TEXT, BOOLEAN, UUID, TEXT, JSONB
 ) FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION public.create_dinein_order(
+CREATE OR REPLACE FUNCTION public.create_dinein_order(
   p_table_session_id UUID,
   p_idempotency_key TEXT,
   p_source TEXT DEFAULT 'customer_qr',
@@ -199,7 +234,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.consolidate_and_finalize_bill(
+CREATE OR REPLACE FUNCTION public.consolidate_and_finalize_bill(
   p_table_session_id UUID,
   p_discount_paise INTEGER DEFAULT 0,
   p_discount_reason TEXT DEFAULT '',
@@ -226,7 +261,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.record_payment_settlement(
+CREATE OR REPLACE FUNCTION public.record_payment_settlement(
   p_bill_id UUID,
   p_channel TEXT,
   p_method TEXT,

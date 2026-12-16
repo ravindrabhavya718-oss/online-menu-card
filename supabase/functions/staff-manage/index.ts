@@ -112,7 +112,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (error) {
         return jsonResponse({
-          error: "Apply the staff onboarding database migration before setup.",
+          error: `Owner setup status could not be read from the database: ${error.message}`,
         }, 503);
       }
       const setupTokenConfigured = Boolean(Deno.env.get("OWNER_SETUP_TOKEN"));
@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
         .maybeSingle();
       if (setupReadError) {
         return jsonResponse({
-          error: "Apply the staff onboarding database migration before setup.",
+          error: `Owner setup state could not be read: ${setupReadError.message}`,
         }, 503);
       }
       if (setup?.completed_at) {
