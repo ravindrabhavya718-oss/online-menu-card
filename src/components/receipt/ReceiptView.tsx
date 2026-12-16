@@ -91,7 +91,7 @@ export function ReceiptView({ bill }: ReceiptViewProps) {
         ) : null}
         {bill.loyalty_discount_paise > 0 ? (
           <div className="flex justify-between text-emerald-800">
-            <span>50% RK Rewards discount</span>
+            <span>{bill.loyalty_reward_label || 'RK Rewards benefit'}</span>
             <span>-{formatPaise(bill.loyalty_discount_paise, symbol)}</span>
           </div>
         ) : null}

@@ -20,6 +20,13 @@ export interface LoyaltyCycle {
   cycle_number: number;
   stamp_count: number;
   status: LoyaltyCycleStatus;
+  program_version?: number;
+  stamps_required_snapshot?: number;
+  reward_schedule_snapshot?: {
+    version: number;
+    stamps_required: number;
+    rewards: Array<Record<string, string | number>>;
+  };
   started_at: string;
   unlocked_at: string | null;
   redeemed_at: string | null;
@@ -41,6 +48,9 @@ export interface LoyaltyReward {
   loyalty_account_id: string;
   cycle_id: string;
   status: 'UNLOCKED' | 'REDEEMED' | 'EXPIRED' | 'CANCELLED';
+  reward_type?: 'discount' | 'free_item';
+  milestone_visit?: number;
+  free_menu_item_id?: string | null;
   discount_type: 'percentage' | 'fixed' | null;
   discount_value: number;
   maximum_discount_paise: number;
@@ -56,6 +66,8 @@ export interface LoyaltyRedemption {
   loyalty_account_id: string;
   bill_id: string;
   discount_paise: number;
+  reward_type?: 'discount' | 'free_item';
+  free_menu_item_id?: string | null;
   redeemed_at: string;
 }
 
@@ -361,6 +373,8 @@ export interface Bill {
   loyalty_discount_paise: number;
   taxable_paise: number | null;
   loyalty_reward_id: string | null;
+  loyalty_reward_label?: string;
+  loyalty_reward_order_item_id?: string | null;
   discount_reason: string;
   tax_rate_bps: number;
   tax_amount_paise: number;

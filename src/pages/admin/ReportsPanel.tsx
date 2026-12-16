@@ -9,9 +9,17 @@ export function ReportsPanel() {
   const [bills, setBills] = useState<Bill[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const loadReports = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase) {
+      setError('Supabase backend is not configured.');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
     const days = range === 'daily' ? 1 : range === 'weekly' ? 7 : 30;
     const since = new Date(Date.now() - days * 86400_000).toISOString();
 
@@ -20,9 +28,15 @@ export function ReportsPanel() {
       supabase.from('orders').select('*, order_items(*)').gte('created_at', since).neq('status', 'CANCELLED'),
       supabase.from('payments').select('*').gte('created_at', since).eq('status', 'captured'),
     ]);
+    if (bRes.error || oRes.error || pRes.error) {
+      setError('Unable to load sales reports from Supabase. Please retry or contact the owner.');
+      setLoading(false);
+      return;
+    }
     if (bRes.data) setBills(bRes.data as Bill[]);
     if (oRes.data) setOrders(oRes.data as Order[]);
     if (pRes.data) setPayments(pRes.data as Payment[]);
+    setLoading(false);
   }, [range]);
 
   useEffect(() => {
@@ -103,6 +117,14 @@ export function ReportsPanel() {
         </div>
       </div>
 
+      {loading ? (
+        <p role="status" className="text-sm text-[#656058]">Loading sales reports…</p>
+      ) : error ? (
+        <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800">
+          {error}
+        </p>
+      ) : (
+      <>
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-[#E4DCCD] bg-white p-4">
           <p className="text-xs text-[#656058]">Gross Billed Sales</p>
@@ -153,6 +175,8 @@ export function ReportsPanel() {
           </ul>
         </section>
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -161,7 +161,7 @@ Deno.serve(async (req) => {
 
       const { data: activeCycle, error: cycleReadError } = await supabase
         .from("loyalty_cycles")
-        .select("id")
+        .select("id, program_version, stamps_required_snapshot")
         .eq("loyalty_account_id", account.id)
         .in("status", ["STARTED", "IN_PROGRESS", "REWARD_UNLOCKED"])
         .maybeSingle();
@@ -178,31 +178,15 @@ Deno.serve(async (req) => {
         );
       }
       if (!activeCycle && action !== "refresh_card") {
-        const { data: lastCycle, error: lastCycleError } = await supabase
-          .from("loyalty_cycles")
-          .select("cycle_number")
-          .eq("loyalty_account_id", account.id)
-          .order("cycle_number", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (lastCycleError) {
+        const { error: cycleCreateError } = await supabase.rpc(
+          "start_loyalty_cycle",
+          { p_loyalty_account_id: account.id },
+        );
+        if (cycleCreateError) {
           return jsonResponse(
-            { error: "Unable to load loyalty history." },
-            500,
+            { error: cycleCreateError.message },
+            409,
           );
-        }
-        const { error: cycleCreateError } = await supabase
-          .from("loyalty_cycles")
-          .insert({
-            loyalty_account_id: account.id,
-            cycle_number: (lastCycle?.cycle_number ?? 0) + 1,
-            stamp_count: 0,
-            status: "STARTED",
-          });
-        if (cycleCreateError && cycleCreateError.code !== "23505") {
-          return jsonResponse({
-            error: "Unable to initialize loyalty progress.",
-          }, 500);
         }
       }
 
@@ -292,7 +276,12 @@ Deno.serve(async (req) => {
         notifications: notifications ?? [],
         settings: settings
           ? {
-            stamps_required: settings.stamps_required,
+            stamps_required: cycle?.stamps_required_snapshot ??
+              settings.stamps_required,
+            active_program_version: cycle?.program_version ??
+              settings.new_cycle_program_version,
+            new_cycle_program_version: settings.new_cycle_program_version,
+            new_cycle_reward_schedule: settings.new_cycle_reward_schedule,
             discount_type: settings.discount_type,
             discount_value: settings.discount_value,
             minimum_bill_paise: settings.minimum_bill_paise,
@@ -346,7 +335,7 @@ Deno.serve(async (req) => {
       }
       const { data: activeBill, error: billError } = await supabase
         .from("bills")
-        .select("loyalty_reward_id")
+        .select("loyalty_reward_id, loyalty_reward_label, loyalty_discount_paise")
         .eq("table_session_id", String(body.table_session_id ?? ""))
         .in("status", ["finalized", "partially_paid", "paid"])
         .maybeSingle();
@@ -358,7 +347,11 @@ Deno.serve(async (req) => {
           customer_user_id: null,
           reward_id: null,
           applied_reward_id: activeBill?.loyalty_reward_id ?? null,
+          applied_reward_label: activeBill?.loyalty_reward_label ?? null,
+          applied_discount_paise: activeBill?.loyalty_discount_paise ?? 0,
           reward_minimum_bill_paise: settings?.minimum_bill_paise ?? 0,
+          reward_label: null,
+          reward_discount_paise_preview: 0,
           eligible_subtotal_paise: 0,
           stamp_awarded: Boolean(stamp),
         });
@@ -378,7 +371,11 @@ Deno.serve(async (req) => {
           customer_email: null,
           reward_id: null,
           applied_reward_id: activeBill?.loyalty_reward_id ?? null,
+          applied_reward_label: activeBill?.loyalty_reward_label ?? null,
+          applied_discount_paise: activeBill?.loyalty_discount_paise ?? 0,
           reward_minimum_bill_paise: settings?.minimum_bill_paise ?? 0,
+          reward_label: null,
+          reward_discount_paise_preview: 0,
           eligible_subtotal_paise: 0,
           stamp_awarded: Boolean(stamp),
         });
@@ -387,17 +384,21 @@ Deno.serve(async (req) => {
         ? { data: null, error: null }
         : await supabase
           .from("loyalty_rewards")
-          .select("id, minimum_bill_paise")
+          .select(
+            "id, minimum_bill_paise, reward_type, discount_type, discount_value, maximum_discount_paise, free_menu_item_id, milestone_visit",
+          )
           .eq("loyalty_account_id", account.id)
           .eq("status", "UNLOCKED")
           .is("reserved_bill_id", null)
           .or(`expires_at.is.null,expires_at.gte.${new Date().toISOString()}`)
-          .order("unlocked_at", { ascending: false })
+          .order("unlocked_at", { ascending: true })
+          .order("id", { ascending: true })
           .limit(1)
           .maybeSingle();
       const { data: reward, error: rewardError } = rewardLookup;
       if (rewardError) return jsonResponse({ error: rewardError.message }, 400);
       let eligibleSubtotalPaise = 0;
+      let rewardDiscountPaisePreview = 0;
       if (reward) {
         const { data: orders, error: ordersError } = await supabase
           .from("orders")
@@ -411,9 +412,13 @@ Deno.serve(async (req) => {
         if (orderIds.length > 0) {
           const { data: items, error: itemsError } = await supabase
             .from("order_items")
-            .select("menu_item_id, line_total_paise")
+            .select(
+              "id, menu_item_id, line_total_paise, unit_price_paise_snapshot, created_at",
+            )
             .in("order_id", orderIds)
-            .neq("kitchen_status", "CANCELLED");
+            .neq("kitchen_status", "CANCELLED")
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true });
           if (itemsError) {
             return jsonResponse({ error: itemsError.message }, 500);
           }
@@ -457,6 +462,29 @@ Deno.serve(async (req) => {
               return eligible ? sum + item.line_total_paise : sum;
             }, 0);
           }
+          if (eligibleSubtotalPaise >= reward.minimum_bill_paise) {
+            if (reward.reward_type === "free_item") {
+              rewardDiscountPaisePreview = (items ?? []).find((item) =>
+                item.menu_item_id === reward.free_menu_item_id
+              )?.unit_price_paise_snapshot ?? 0;
+            } else if (reward.discount_type === "percentage") {
+              rewardDiscountPaisePreview = Math.round(
+                eligibleSubtotalPaise * reward.discount_value / 100,
+              );
+            } else {
+              rewardDiscountPaisePreview = reward.discount_value;
+            }
+            if (reward.maximum_discount_paise > 0) {
+              rewardDiscountPaisePreview = Math.min(
+                rewardDiscountPaisePreview,
+                reward.maximum_discount_paise,
+              );
+            }
+            rewardDiscountPaisePreview = Math.min(
+              Math.max(rewardDiscountPaisePreview, 0),
+              eligibleSubtotalPaise,
+            );
+          }
         }
       }
       return jsonResponse({
@@ -465,8 +493,24 @@ Deno.serve(async (req) => {
         customer_email: account.email,
         reward_id: reward?.id ?? null,
         applied_reward_id: activeBill?.loyalty_reward_id ?? null,
+        applied_reward_label: activeBill?.loyalty_reward_label ?? null,
+        applied_discount_paise: activeBill?.loyalty_discount_paise ?? 0,
         reward_minimum_bill_paise: reward?.minimum_bill_paise ??
           settings?.minimum_bill_paise ?? 0,
+        reward_type: reward?.reward_type ?? null,
+        reward_discount_type: reward?.discount_type ?? null,
+        reward_discount_value: reward?.discount_value ?? 0,
+        reward_maximum_discount_paise: reward?.maximum_discount_paise ?? 0,
+        reward_free_menu_item_id: reward?.free_menu_item_id ?? null,
+        reward_milestone_visit: reward?.milestone_visit ?? null,
+        reward_label: reward
+          ? reward.reward_type === "free_item"
+            ? "Free dessert"
+            : reward.discount_type === "percentage"
+            ? `${reward.discount_value}% RK Rewards discount`
+            : "RK Rewards discount"
+          : null,
+        reward_discount_paise_preview: rewardDiscountPaisePreview,
         eligible_subtotal_paise: eligibleSubtotalPaise,
         stamp_awarded: Boolean(stamp),
       });
@@ -505,9 +549,9 @@ Deno.serve(async (req) => {
     }
 
     if (action === "configure") {
-      if (!["owner", "manager"].includes(staff.role_code)) {
+      if (staff.role_code !== "owner") {
         return jsonResponse({
-          error: "Only owner or manager can configure loyalty.",
+          error: "Only the owner can configure loyalty.",
         }, 403);
       }
       const stampsRequired = 6;
@@ -515,15 +559,87 @@ Deno.serve(async (req) => {
       const discountValue = 50;
       const minimumBillPaise = Number(body.minimum_bill_paise ?? 0);
       const validityDays = Number(body.validity_days ?? 30);
+      const dessertMenuItemId = String(body.dessert_menu_item_id ?? "");
+      const uuidPattern =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
       if (
         !Number.isInteger(minimumBillPaise) || minimumBillPaise < 0 ||
-        !Number.isInteger(validityDays) || validityDays < 1
+        !Number.isInteger(validityDays) || validityDays < 1 ||
+        !uuidPattern.test(dessertMenuItemId)
       ) {
         return jsonResponse(
-          { error: "Invalid loyalty reward configuration." },
+          {
+            error:
+              "Select an available dessert menu item and provide valid minimum-bill and reward-validity settings.",
+          },
           400,
         );
       }
+      const { data: dessertMenuItem, error: dessertLookupError } = await supabase
+        .from("menu_items")
+        .select("id, category_id")
+        .eq("id", dessertMenuItemId)
+        .eq("is_available", true)
+        .eq("is_archived", false)
+        .maybeSingle();
+      if (dessertLookupError) {
+        return jsonResponse({ error: dessertLookupError.message }, 500);
+      }
+      if (!dessertMenuItem) {
+        return jsonResponse({
+          error:
+            "The selected dessert is not currently available. Publish an available menu item before activating the five-visit program.",
+        }, 400);
+      }
+      const { data: dessertCategory, error: categoryLookupError } = await supabase
+        .from("categories")
+        .select("slug")
+        .eq("id", dessertMenuItem.category_id)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (categoryLookupError) {
+        return jsonResponse({ error: categoryLookupError.message }, 500);
+      }
+      if (!dessertCategory || !/(dessert|sweet)/i.test(dessertCategory.slug)) {
+        return jsonResponse({
+          error:
+            "The selected item must belong to an active Dessert or Sweets menu category.",
+        }, 400);
+      }
+      const rewardSchedule = {
+        version: 2,
+        stamps_required: 5,
+        minimum_bill_paise: minimumBillPaise,
+        validity_days: validityDays,
+        rewards: [
+          {
+            visit: 1,
+            kind: "discount",
+            discount_type: "percentage",
+            discount_value: 10,
+            maximum_discount_paise: 0,
+          },
+          {
+            visit: 2,
+            kind: "discount",
+            discount_type: "percentage",
+            discount_value: 20,
+            maximum_discount_paise: 0,
+          },
+          {
+            visit: 3,
+            kind: "free_item",
+            free_menu_item_id: dessertMenuItemId,
+          },
+          {
+            visit: 5,
+            kind: "discount",
+            discount_type: "percentage",
+            discount_value: 50,
+            maximum_discount_paise: 30000,
+          },
+        ],
+      };
       const { error } = await supabase
         .from("loyalty_settings")
         .update({
@@ -542,6 +658,8 @@ Deno.serve(async (req) => {
           applies_to_next_bill: true,
           can_combine_discounts: false,
           is_configured: true,
+          new_cycle_program_version: 2,
+          new_cycle_reward_schedule: rewardSchedule,
           updated_by: staff.id,
           updated_at: new Date().toISOString(),
         })
@@ -569,6 +687,8 @@ Deno.serve(async (req) => {
           applies_to_next_bill: true,
           can_combine_discounts: false,
           is_configured: true,
+          new_cycle_program_version: 2,
+          new_cycle_reward_schedule: rewardSchedule,
         },
       });
       if (auditError) {
@@ -599,108 +719,14 @@ Deno.serve(async (req) => {
           error: "Valid loyalty account, adjustment, and reason are required.",
         }, 400);
       }
-      const { data: account } = await supabase
-        .from("loyalty_accounts")
-        .select("*")
-        .eq("id", accountId)
-        .maybeSingle();
-      if (!account) {
-        return jsonResponse({ error: "Loyalty account not found." }, 404);
-      }
-      const { data: cycle } = await supabase
-        .from("loyalty_cycles")
-        .select("*")
-        .eq("loyalty_account_id", accountId)
-        .in("status", ["STARTED", "IN_PROGRESS", "REWARD_UNLOCKED"])
-        .order("cycle_number", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      const beforeCount = cycle?.stamp_count ?? 0;
-      let afterCount = beforeCount;
-      if (adjustmentType === "ADD_STAMP") {
-        afterCount = Math.min(6, beforeCount + 1);
-      }
-      if (adjustmentType === "REMOVE_STAMP") {
-        afterCount = Math.max(0, beforeCount - 1);
-      }
-      if (cycle && ["ADD_STAMP", "REMOVE_STAMP"].includes(adjustmentType)) {
-        await supabase
-          .from("loyalty_cycles")
-          .update({
-            stamp_count: afterCount,
-            status: afterCount === 0
-              ? "STARTED"
-              : afterCount >= 6
-              ? "REWARD_UNLOCKED"
-              : "IN_PROGRESS",
-            unlocked_at: afterCount >= 6
-              ? new Date().toISOString()
-              : cycle.unlocked_at,
-          })
-          .eq("id", cycle.id);
-        if (adjustmentType === "ADD_STAMP" && afterCount >= 6) {
-          const { data: settings } = await supabase
-            .from("loyalty_settings")
-            .select("*")
-            .eq("singleton_key", true)
-            .maybeSingle();
-          await supabase
-            .from("loyalty_rewards")
-            .insert({
-              loyalty_account_id: accountId,
-              cycle_id: cycle.id,
-              discount_type: settings?.is_configured
-                ? settings.discount_type
-                : null,
-              discount_value: settings?.is_configured
-                ? settings.discount_value
-                : 0,
-              maximum_discount_paise: settings?.is_configured
-                ? settings.maximum_discount_paise
-                : 0,
-              minimum_bill_paise: settings?.is_configured
-                ? settings.minimum_bill_paise
-                : 0,
-              expires_at: settings?.is_configured
-                ? new Date(Date.now() + settings.validity_days * 86400000)
-                  .toISOString()
-                : null,
-            })
-            .select()
-            .maybeSingle();
-        }
-        if (adjustmentType === "REMOVE_STAMP" && afterCount < 6) {
-          await supabase
-            .from("loyalty_rewards")
-            .update({ status: "CANCELLED" })
-            .eq("cycle_id", cycle.id)
-            .eq("status", "UNLOCKED");
-        }
-      }
-      if (["SUSPEND", "UNSUSPEND"].includes(adjustmentType)) {
-        await supabase
-          .from("loyalty_accounts")
-          .update({ is_suspended: adjustmentType === "SUSPEND" })
-          .eq("id", accountId);
-      }
-      await supabase.from("loyalty_adjustments").insert({
-        loyalty_account_id: accountId,
-        actor_id: staff.id,
-        adjustment_type: adjustmentType,
-        reason,
-        stamp_count_before: beforeCount,
-        stamp_count_after: afterCount,
-        before_state: account,
-        after_state: {
-          ...account,
-          is_suspended: adjustmentType === "SUSPEND"
-            ? true
-            : adjustmentType === "UNSUSPEND"
-            ? false
-            : account.is_suspended,
-        },
+      const { data, error } = await supabase.rpc("adjust_loyalty_cycle", {
+        p_loyalty_account_id: accountId,
+        p_actor_id: staff.id,
+        p_adjustment_type: adjustmentType,
+        p_reason: reason,
       });
-      return jsonResponse({ adjusted: true });
+      if (error) return jsonResponse({ error: error.message }, 400);
+      return jsonResponse({ result: data });
     }
 
     if (action === "reports") {

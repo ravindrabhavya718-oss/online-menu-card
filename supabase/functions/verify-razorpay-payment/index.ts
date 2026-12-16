@@ -7,6 +7,10 @@ import {
   timingSafeEqualHex,
   verifyGuestSessionToken,
 } from "../_shared/cors.ts";
+import {
+  isGuestSessionBoundToBill,
+  isPaymentStaffRole,
+} from "../_shared/payment-authorization.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -23,6 +27,9 @@ Deno.serve(async (req) => {
     const staff = guestVerified ? null : await getAuthenticatedStaff(req);
     if (!guestVerified && !staff) {
       return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    if (staff && !isPaymentStaffRole(staff.role_code)) {
+      return jsonResponse({ error: "Forbidden" }, 403);
     }
 
     const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
@@ -60,7 +67,7 @@ Deno.serve(async (req) => {
     const supabase = getServiceClient();
     const { data: pendingPayment } = await supabase
       .from("payments")
-      .select("id, bill_id, amount_paise, status")
+      .select("id, bill_id, table_session_id, amount_paise, status")
       .eq("gateway_order_id", razorpayOrderId)
       .eq("bill_id", billId)
       .single();
@@ -70,6 +77,15 @@ Deno.serve(async (req) => {
         { error: "Matching gateway order record not found." },
         404,
       );
+    }
+    if (
+      guestVerified &&
+      !isGuestSessionBoundToBill(
+        guestVerified.sessionId,
+        pendingPayment.table_session_id,
+      )
+    ) {
+      return jsonResponse({ error: "Forbidden for this table session" }, 403);
     }
 
     if (pendingPayment.status === "captured") {

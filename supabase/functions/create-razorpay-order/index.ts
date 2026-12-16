@@ -5,6 +5,10 @@ import {
   jsonResponse,
   verifyGuestSessionToken,
 } from "../_shared/cors.ts";
+import {
+  isGuestSessionBoundToBill,
+  isPaymentStaffRole,
+} from "../_shared/payment-authorization.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -21,6 +25,9 @@ Deno.serve(async (req) => {
     const staff = guestVerified ? null : await getAuthenticatedStaff(req);
     if (!guestVerified && !staff) {
       return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    if (staff && !isPaymentStaffRole(staff.role_code)) {
+      return jsonResponse({ error: "Forbidden" }, 403);
     }
 
     const keyId = Deno.env.get("RAZORPAY_KEY_ID");
@@ -51,7 +58,10 @@ Deno.serve(async (req) => {
       .single();
 
     if (billErr || !bill) return jsonResponse({ error: "Bill not found" }, 404);
-    if (guestVerified && bill.table_session_id !== guestVerified.sessionId) {
+    if (
+      guestVerified &&
+      !isGuestSessionBoundToBill(guestVerified.sessionId, bill.table_session_id)
+    ) {
       return jsonResponse({ error: "Forbidden for this table session" }, 403);
     }
     if (

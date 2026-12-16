@@ -34,6 +34,11 @@ jobs:
             echo "::error::Set the VITE_SUPABASE_ANON_KEY Actions variable to the project's public anon/publishable key."
             exit 1
           fi
+          normalized_url="$(printf '%s' "$VITE_SUPABASE_URL" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+          if [ "$VITE_SUPABASE_URL" != "$normalized_url" ]; then
+            echo "::error::VITE_SUPABASE_URL has leading or trailing whitespace. Set the exact project URL with no surrounding whitespace."
+            exit 1
+          fi
           if [ "$VITE_SUPABASE_URL" != "https://zivcagztbmrwezllmixu.supabase.co" ]; then
             echo "::error::VITE_SUPABASE_URL must point to the verified RK RESTAURANT project zivcagztbmrwezllmixu."
             exit 1

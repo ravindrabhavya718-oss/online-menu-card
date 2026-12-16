@@ -47,7 +47,7 @@ export function buildInvoicePdfBytes(bill: Bill): Uint8Array {
     lines.push(`Discount:      -${moneyAscii(bill.discount_paise)}`);
   }
   if (bill.loyalty_discount_paise > 0) {
-    lines.push(`50% RK Rewards discount: -${moneyAscii(bill.loyalty_discount_paise)}`);
+    lines.push(`${bill.loyalty_reward_label || 'RK Rewards benefit'}: -${moneyAscii(bill.loyalty_discount_paise)}`);
   }
   if (bill.taxable_paise !== null) {
     lines.push(`Taxable value:  ${moneyAscii(bill.taxable_paise)}`);

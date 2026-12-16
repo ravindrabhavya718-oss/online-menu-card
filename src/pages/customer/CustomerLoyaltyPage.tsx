@@ -41,9 +41,11 @@ const labels = {
     account: 'Google account',
     signOut: 'Sign out',
     visits: 'visits completed',
-    remaining: 'more visits to unlock your discount!',
-    unlocked: 'Discount reward unlocked',
+    remaining: 'more visits to reach the final reward.',
+    unlocked: 'Final reward unlocked',
     pending: 'Reward configuration pending',
+    available: 'Available rewards',
+    nextReward: 'Next milestone reward',
     previous: 'Previous rewards',
     history: 'Stamp history',
     none: 'No loyalty activity yet.',
@@ -57,9 +59,11 @@ const labels = {
     account: 'Google ఖాతా',
     signOut: 'లాగ్ అవుట్',
     visits: 'సందర్శనలు పూర్తయ్యాయి',
-    remaining: 'మరిన్ని సందర్శనల తర్వాత డిస్కౌంట్ తెరవబడుతుంది!',
-    unlocked: 'డిస్కౌంట్ రివార్డ్ అందుబాటులో ఉంది',
+    remaining: 'చివరి రివార్డ్‌ను చేరుకోవడానికి మరిన్ని సందర్శనలు.',
+    unlocked: 'చివరి రివార్డ్ అందుబాటులో ఉంది',
     pending: 'రివార్డ్ కాన్ఫిగరేషన్ పెండింగ్‌లో ఉంది',
+    available: 'అందుబాటులో ఉన్న రివార్డ్లు',
+    nextReward: 'తదుపరి మైలురాయి రివార్డ్',
     previous: 'గత రివార్డ్లు',
     history: 'స్టాంప్ చరిత్ర',
     none: 'ఇంకా లాయల్టీ చర్య లేదు.',
@@ -73,9 +77,11 @@ const labels = {
     account: 'Google खाता',
     signOut: 'साइन आउट',
     visits: 'विज़िट पूरी हुईं',
-    remaining: 'और विज़िट पूरी होने पर छूट मिलेगी!',
-    unlocked: 'डिस्काउंट रिवॉर्ड उपलब्ध है',
+    remaining: 'अंतिम रिवॉर्ड तक पहुंचने के लिए और विज़िट।',
+    unlocked: 'अंतिम रिवॉर्ड उपलब्ध है',
     pending: 'रिवॉर्ड कॉन्फ़िगरेशन लंबित है',
+    available: 'उपलब्ध रिवॉर्ड',
+    nextReward: 'अगला माइलस्टोन रिवॉर्ड',
     previous: 'पिछले रिवॉर्ड',
     history: 'स्टाम्प इतिहास',
     none: 'अभी कोई लॉयल्टी गतिविधि नहीं है.',
@@ -198,6 +204,44 @@ export function CustomerLoyaltyPage() {
 
   const threshold = card?.settings?.stamps_required ?? 6;
   const stampCount = card?.cycle?.stamp_count ?? 0;
+  const isFiveVisitCycle = card?.cycle?.program_version === 2;
+  const nextMilestoneReward = isFiveVisitCycle
+    ? stampCount < 1
+      ? language === 'te'
+        ? 'తదుపరి అర్హమైన సందర్శనపై 10% తగ్గింపు'
+        : language === 'hi'
+        ? 'अगली योग्य विज़िट पर 10% छूट'
+        : '10% discount on the next eligible visit'
+      : stampCount < 2
+      ? language === 'te'
+        ? 'తదుపరి అర్హమైన సందర్శనపై 20% తగ్గింపు'
+        : language === 'hi'
+        ? 'अगली योग्य विज़िट पर 20% छूट'
+        : '20% discount on the next eligible visit'
+      : stampCount < 3
+      ? language === 'te'
+        ? 'తదుపరి అర్హమైన సందర్శనపై ఒక ఉచిత డెజర్ట్'
+        : language === 'hi'
+        ? 'अगली योग्य विज़िट पर एक मुफ़्त डेज़र्ट'
+        : 'One owner-selected dessert on the next eligible visit'
+      : stampCount < 4
+      ? language === 'te'
+        ? 'స్టాంప్ మాత్రమే'
+        : language === 'hi'
+        ? 'केवल स्टाम्प'
+        : 'Stamp only'
+      : stampCount < 5
+      ? language === 'te'
+        ? 'తదుపరి అర్హమైన సందర్శనపై 50% తగ్గింపు (గరిష్ఠం ₹300)'
+        : language === 'hi'
+        ? 'अगली योग्य विज़िट पर 50% छूट (अधिकतम ₹300)'
+        : '50% discount, capped at ₹300, on the next eligible visit'
+      : null
+    : language === 'te'
+    ? 'ఆరు స్టాంపుల తర్వాత తదుపరి అర్హమైన సందర్శనపై 50% తగ్గింపు'
+    : language === 'hi'
+    ? 'छह स्टाम्प के बाद अगली योग्य विज़िट पर 50% छूट'
+    : '50% discount on the next eligible visit after six stamps';
   const remaining = Math.max(threshold - stampCount, 0);
   const isUnlocked = card?.cycle?.status === 'REWARD_UNLOCKED';
   const returnTo = searchParams.get('returnTo');
@@ -306,6 +350,11 @@ export function CustomerLoyaltyPage() {
               <p className="mt-1 text-xs text-[#D7D0C4]">
                 {isUnlocked ? copy.unlocked : remaining > 0 ? `${remaining} ${copy.remaining}` : copy.pending}
               </p>
+              {nextMilestoneReward ? (
+                <p className="mt-2 text-xs text-[#D7D0C4]">
+                  {copy.nextReward}: {nextMilestoneReward}
+                </p>
+              ) : null}
               {isUnlocked && card?.settings?.is_configured ? (
                 <p className="mt-3 rounded-xl bg-emerald-900/40 p-3 text-sm font-semibold text-emerald-100">
                   {card.settings.discount_type === 'percentage'
@@ -315,6 +364,24 @@ export function CustomerLoyaltyPage() {
               ) : isUnlocked ? (
                 <p className="mt-3 rounded-xl bg-amber-900/40 p-3 text-sm font-semibold text-amber-100">{copy.pending}</p>
               ) : null}
+            </article>
+
+            <article className="rounded-2xl border border-[#C9A45C]/30 bg-[#1D1D21] p-5">
+              <h2 className="font-semibold">{copy.available}</h2>
+              {(card?.rewards ?? []).filter((reward) => reward.status === 'UNLOCKED').length === 0 ? (
+                <p className="mt-3 text-xs text-[#D7D0C4]">{copy.none}</p>
+              ) : (
+                <ul className="mt-3 space-y-2">
+                  {card!.rewards.filter((reward) => reward.status === 'UNLOCKED').map((reward) => (
+                    <li key={reward.id} className="rounded-lg bg-[#141416] px-3 py-2 text-xs">
+                      {reward.reward_type === 'free_item'
+                        ? 'Free dessert'
+                        : `${reward.discount_value}% RK Rewards discount${reward.maximum_discount_paise > 0 ? ` (max ₹${(reward.maximum_discount_paise / 100).toFixed(2)})` : ''}`}
+                      {' · '}use on one next eligible visit
+                    </li>
+                  ))}
+                </ul>
+              )}
             </article>
 
             <article className="rounded-2xl border border-[#C9A45C]/30 bg-[#1D1D21] p-5">

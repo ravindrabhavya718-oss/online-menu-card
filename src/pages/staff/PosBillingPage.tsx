@@ -55,6 +55,8 @@ export function PosBillingPage() {
   const [stampConfirmationOpen, setStampConfirmationOpen] = useState(false);
   const [loyaltyRewardMinimumBill, setLoyaltyRewardMinimumBill] = useState(0);
   const [loyaltyEligibleSubtotal, setLoyaltyEligibleSubtotal] = useState(0);
+  const [loyaltyRewardLabel, setLoyaltyRewardLabel] = useState('');
+  const [loyaltyRewardDiscountPreview, setLoyaltyRewardDiscountPreview] = useState(0);
 
   const loadPosOverview = useCallback(async () => {
     if (!supabase) return;
@@ -95,6 +97,8 @@ export function PosBillingPage() {
       setLoyaltyStampAwarded(false);
       setLoyaltyRewardMinimumBill(0);
       setLoyaltyEligibleSubtotal(0);
+      setLoyaltyRewardLabel('');
+      setLoyaltyRewardDiscountPreview(0);
       return;
     }
     const [ordRes, billRes] = await Promise.all([
@@ -120,7 +124,11 @@ export function PosBillingPage() {
       customer_email: string | null;
       reward_id: string | null;
       applied_reward_id: string | null;
+      applied_reward_label: string | null;
+      applied_discount_paise: number;
       reward_minimum_bill_paise: number;
+      reward_label: string | null;
+      reward_discount_paise_preview: number;
       eligible_subtotal_paise: number;
       stamp_awarded: boolean;
     }>('loyalty-manage', {
@@ -136,6 +144,16 @@ export function PosBillingPage() {
     setLoyaltyStampAwarded(loyaltyRes.data?.stamp_awarded ?? false);
     setLoyaltyRewardMinimumBill(loyaltyRes.data?.reward_minimum_bill_paise ?? 0);
     setLoyaltyEligibleSubtotal(loyaltyRes.data?.eligible_subtotal_paise ?? 0);
+    setLoyaltyRewardLabel(
+      b?.loyalty_reward_id
+        ? b.loyalty_reward_label ?? 'RK Rewards benefit'
+        : loyaltyRes.data?.reward_label ?? ''
+    );
+    setLoyaltyRewardDiscountPreview(
+      b?.loyalty_reward_id
+        ? b.loyalty_discount_paise
+        : loyaltyRes.data?.reward_discount_paise_preview ?? 0
+    );
     if (b && b.outstanding_paise > 0) {
       setPayAmountRupees((b.outstanding_paise / 100).toFixed(2));
     } else {
@@ -188,7 +206,7 @@ export function PosBillingPage() {
       );
     const loyaltyDiscountPaise =
       loyaltyRewardId && loyaltyEligibleSubtotal >= loyaltyRewardMinimumBill
-        ? Math.round(loyaltyEligibleSubtotal / 2)
+        ? loyaltyRewardDiscountPreview
         : 0;
 
     return calculateBillTotals({
@@ -203,7 +221,7 @@ export function PosBillingPage() {
       taxTreatment: settings.tax_treatment,
       taxDiscountReducesTaxableValue: settings.tax_discount_reduces_taxable_value,
     });
-  }, [sessionOrders, discountRupees, loyaltyRewardId, loyaltyRewardMinimumBill, loyaltyEligibleSubtotal, settings]);
+  }, [sessionOrders, discountRupees, loyaltyRewardId, loyaltyRewardMinimumBill, loyaltyEligibleSubtotal, loyaltyRewardDiscountPreview, settings]);
 
   const handleFinalizeBill = async () => {
     if (!supabase || !profile || !selectedSessionId) return;
@@ -232,10 +250,14 @@ export function PosBillingPage() {
       setFeedback(error.message);
       return;
     }
-    const res = data as { invoice_number?: string; loyalty_discount_paise?: number };
+    const res = data as {
+      invoice_number?: string;
+      loyalty_discount_paise?: number;
+      loyalty_reward_label?: string;
+    };
     const loyaltyDiscountPaise = res.loyalty_discount_paise ?? 0;
     const loyaltyMessage = loyaltyDiscountPaise > 0
-      ? ` The 50% RK Rewards discount of ${formatPaise(loyaltyDiscountPaise, settings.currency_symbol)} is on the invoice and will be redeemed when fully paid.`
+      ? ` ${res.loyalty_reward_label ?? loyaltyRewardLabel} of ${formatPaise(loyaltyDiscountPaise, settings.currency_symbol)} is on the invoice and will be redeemed when fully paid.`
       : loyaltyRewardId
         ? ' No eligible subtotal was confirmed for this bill, so the reward remains available for a future eligible visit.'
         : '';
@@ -555,11 +577,11 @@ export function PosBillingPage() {
 
                     {loyaltyRewardId && previewTotals.loyaltyDiscountPaise > 0 ? (
                       <p className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-xs font-semibold text-emerald-900">
-                        The linked customer's unlocked 50% RK Rewards discount will automatically apply to this eligible food subtotal. It is redeemed only after the invoice is fully paid.
+                        The linked customer's unlocked {loyaltyRewardLabel || 'RK Rewards benefit'} will apply to this eligible bill. It is redeemed only after the invoice is fully paid.
                       </p>
                     ) : loyaltyRewardId ? (
                       <p className="rounded-xl border border-[#E4DCCD] bg-[#FAF7F2] p-3 text-xs text-[#656058]">
-                        A 50% RK Rewards discount is available for the next eligible visit once its eligible subtotal reaches{' '}
+                        {loyaltyRewardLabel || 'An RK Rewards benefit'} is available for the next eligible visit once its eligible subtotal reaches{' '}
                         {formatPaise(loyaltyRewardMinimumBill, settings.currency_symbol)}.
                       </p>
                     ) : null}
@@ -582,7 +604,7 @@ export function PosBillingPage() {
                       ) : null}
                       {previewTotals.loyaltyDiscountPaise > 0 ? (
                         <div className="flex justify-between text-emerald-800">
-                          <dt>50% RK Rewards discount</dt>
+                          <dt>{loyaltyRewardLabel || 'RK Rewards benefit'}</dt>
                           <dd>-{formatPaise(previewTotals.loyaltyDiscountPaise, settings.currency_symbol)}</dd>
                         </div>
                       ) : null}
@@ -659,7 +681,7 @@ export function PosBillingPage() {
                         {activeBill.loyalty_reward_id ? (
                           <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-100 px-4 text-xs font-semibold text-emerald-900">
                             <Gift className="h-4 w-4" aria-hidden="true" />
-                            50% RK Rewards discount applied
+                            {activeBill.loyalty_reward_label || 'RK Rewards benefit applied'}
                           </span>
                         ) : null}
                         <button

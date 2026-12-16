@@ -36,7 +36,20 @@ The Pages build must receive these **Actions variables** in GitHub repository Se
 
 The Pages workflow now fails rather than publishing a frontend without the required Supabase URL/key. After setting variables, rerun the `Deploy to GitHub Pages` workflow.
 
-The current project reference is `zivcagztbmrwezllmixu`. The deployed Pages JavaScript was checked and currently contains no Supabase project origin, so the existing deployment is not connected to a backend until these variables are configured and the Pages workflow is rerun.
+The current project reference is `zivcagztbmrwezllmixu`. The GitHub Pages frontend must be built with the variables above and published through the GitHub Actions workflow.
+
+### Current live audit (2026-12-16)
+
+- The local frontend URL and public key target this project, and the live Auth endpoint accepts the key.
+- Google is enabled in the live Supabase project. A read-only authorization request successfully redirected to Google for the configured loyalty URL; a full customer sign-in and callback were not exercised.
+- The repository's `VITE_SUPABASE_URL` Actions variable has surrounding whitespace. The workflow correctly rejects it; re-enter the exact URL above without leading/trailing spaces or line breaks.
+- GitHub Pages is currently configured for the legacy `main` branch/root source, while this repository's workflow publishes a built artifact. Change **Settings → Pages → Build and deployment → Source** to **GitHub Actions**.
+- The public site currently serves the repository's source `index.html`, which references `/src/main.tsx`; that path returns 404 at the Pages origin. An HTTP 200 from the site root does not mean the built application is deployed.
+- Migration `202612160002_restrict_public_restaurant_settings.sql` is present locally but is not applied remotely. It changes public settings access; do not deploy it until reviewed and approved.
+- The live owner setup status is complete and the owner profile is active. Do not remove `OWNER_SETUP_TOKEN` until the owner has successfully signed in, opened `/admin`, refreshed the dashboard, and logged out.
+- The live Edge Function secret inventory does not include `STAFF_INVITE_REDIRECT_URL`, `QR_TOKEN_HMAC_SECRET`, or the Razorpay key/webhook secrets. Custom SMTP must be checked in Supabase Auth settings; its status was not available from the read-only CLI inspection.
+
+The latest `Deploy to GitHub Pages` run failed before build/deployment because the URL variable did not exactly match the expected project URL. No push or deployment was performed during this audit.
 
 ### First owner setup and staff invitations
 Staff accounts are not pre-created. Public visitors cannot create owner accounts: the first owner must use the one-time `OWNER_SETUP_TOKEN`, which the server validates and consumes against the database's atomic setup state.
@@ -52,7 +65,7 @@ Staff accounts are not pre-created. Public visitors cannot create owner accounts
    `staff-manage` handles its own authorization: first-owner creation requires the one-time setup token, and all later staff-management actions require an active Owner JWT. `--no-verify-jwt` is required so the pre-authentication status/setup actions reach those checks; it does not grant staff access.
    The project's `staff-manage` endpoint currently returns HTTP 404, so it must be deployed to this same project before the setup page can reach it.
 3. Open `https://ravindrabhavya718-oss.github.io/online-menu-card/staff/setup`, enter the setup token, owner name, email, and a password of at least 12 characters. The database permits this setup only once.
-4. After the owner account is established, remove the bootstrap secret with `supabase secrets unset OWNER_SETUP_TOKEN`.
+4. After the owner account is established, sign in and verify `/admin`, dashboard refresh/session persistence, and logout. Only then remove the bootstrap secret with `supabase secrets unset OWNER_SETUP_TOKEN`. The current project has completed first-owner setup, but dashboard access has not been freshly verified, so retain the token for now.
 5. Configure custom SMTP in Supabase Dashboard → Authentication → SMTP Settings. Required values are a verified sender email and the provider's SMTP host, port, username, and password. Verify the sending domain's DNS records with the email provider. Supabase's default email sender is not suitable for production invitations.
 6. Set the Supabase Auth email templates (invite and password recovery) and set the Email OTP/link expiry to one hour to match the staff invitation expiry.
 7. Add this exact redirect to Supabase Dashboard → Authentication → URL Configuration → Redirect URLs:
@@ -67,7 +80,7 @@ Legacy non-owner profiles are retained but are marked deactivated by the staff-o
 The staff portal uses Supabase Auth email/password accounts created through owner invitations; Google OAuth is not required for staff access. Customer loyalty's Google provider is separate and remains unavailable until its Google Client ID and Client Secret are configured as described below.
 
 ### Configure Google sign-in for loyalty
-The configured project currently reports Google OAuth disabled, with no Site URL and no redirect allowlist entries. The feature flag alone does not enable the Supabase provider; the loyalty page now checks the selected project's Auth settings and keeps the button disabled until Google is enabled.
+The live Supabase project currently reports the Google provider enabled, and a read-only authorization request for the loyalty redirect was accepted. This verifies provider activation and redirect initiation only; it does not verify Google Cloud Console configuration or a completed customer sign-in/callback. The local `supabase/config.toml` is for local Supabase and still has Google disabled until local credentials are supplied.
 
 1. In Google Cloud Console, create an OAuth 2.0 **Web application** client and provide its Client ID and Client Secret to the Supabase provider form.
 2. Add this Authorized redirect URI to the Google client:
@@ -108,7 +121,9 @@ For the customer stamp and revised loyalty-discount workflow, apply migrations w
 supabase functions deploy loyalty-manage
 supabase functions deploy generate-invoice-pdf
 ```
-The server requires a Google-linked session for loyalty use. A six-stamp reward applies a 50% discount to the next eligible invoice, is recorded against that invoice, and is redeemed only after its full balance is paid.
+The currently deployed server uses the legacy six-stamp plan. Local migration `202612160003_version_loyalty_cycle_rewards.sql` adds the approved five-visit plan for newly created cycles while preserving each existing cycle's six-visit snapshot. It also adds 10% and 20% milestone discounts, an owner-selected free dessert, a stamp-only fourth visit, and a fifth-visit 50% reward capped at ₹300. Each reward is applied FIFO to one later eligible bill and redeemed only after full payment; the new cycle starts after redemption of the fifth-visit reward.
+
+The local five-visit migration and related code have not been deployed. Before enabling the plan, create an active `Dessert` or `Sweets` category and publish the owner-selected dessert item, then validate the migration and invoice workflow against a local Supabase stack. Do not apply pending migrations or deploy functions to production without explicit approval.
 
 GST is disabled and unverified by default. Before enabling it, the owner must record the tax professional's verification reference and confirm the applicable positive rate, inclusive/exclusive menu pricing, single-component versus intra-state CGST/SGST treatment, and whether the loyalty discount reduces taxable value. Finalized financial and tax lines are immutable; test the complete invoice calculation against the restaurant's tax-professional-approved example before production.
 

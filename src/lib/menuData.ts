@@ -84,7 +84,7 @@ export async function fetchPublishedMenu(includeArchived = false): Promise<Publi
   }
 
   const [settingsRes, catRes, itemRes, transRes, imgRes, addonRes] = await Promise.all([
-    supabase.from('restaurant_settings').select('*').limit(1).maybeSingle(),
+    supabase.from('public_restaurant_settings').select('*').limit(1).maybeSingle(),
     supabase.from('categories').select('*').order('sort_order', { ascending: true }),
     includeArchived
       ? supabase.from('menu_items').select('*').order('sort_order', { ascending: true })
@@ -140,7 +140,10 @@ export async function fetchPublishedMenu(includeArchived = false): Promise<Publi
   });
 
   return {
-    settings: (settingsRes.data as RestaurantSettings | null) ?? DEFAULT_PLACEHOLDER_SETTINGS,
+    settings: {
+      ...DEFAULT_PLACEHOLDER_SETTINGS,
+      ...(settingsRes.data as Partial<RestaurantSettings> | null),
+    },
     categories,
     items,
     isConfigured: true,

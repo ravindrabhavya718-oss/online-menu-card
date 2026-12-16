@@ -58,9 +58,17 @@ export function AdminDashboardPage() {
     activeTables: 0,
     capturedPaymentsCount: 0,
   });
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState<string | null>(null);
 
   const loadOverview = useCallback(async () => {
-    if (!supabase) return;
+    if (!supabase) {
+      setOverviewError('Supabase backend is not configured.');
+      setOverviewLoading(false);
+      return;
+    }
+    setOverviewLoading(true);
+    setOverviewError(null);
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
     const iso = todayStart.toISOString();
@@ -70,6 +78,12 @@ export function AdminDashboardPage() {
       supabase.from('payments').select('amount_paise').eq('status', 'captured').gte('created_at', iso),
       supabase.from('table_sessions').select('id').in('status', ['open', 'bill_requested', 'settled']),
     ]);
+
+    if (ordRes.error || payRes.error || sessRes.error) {
+      setOverviewError('Unable to load dashboard metrics from Supabase. Please retry or contact the owner.');
+      setOverviewLoading(false);
+      return;
+    }
 
     const orders = ordRes.data ?? [];
     const payments = payRes.data ?? [];
@@ -81,6 +95,7 @@ export function AdminDashboardPage() {
       activeTables: (sessRes.data ?? []).length,
       capturedPaymentsCount: payments.length,
     });
+    setOverviewLoading(false);
   }, []);
   const visibleTabs = profile?.role_code === 'owner'
     ? TABS
@@ -118,6 +133,13 @@ export function AdminDashboardPage() {
 
       {tab === 'overview' ? (
         <section aria-label="Overview Metrics" className="space-y-6">
+          {overviewLoading ? (
+            <p role="status" className="text-sm text-[#656058]">Loading dashboard metrics…</p>
+          ) : overviewError ? (
+            <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800">
+              {overviewError}
+            </p>
+          ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <article className="rounded-2xl border border-[#E4DCCD] bg-white p-5">
               <p className="text-xs font-medium text-[#656058]">Today&apos;s Captured Revenue</p>
@@ -146,6 +168,7 @@ export function AdminDashboardPage() {
               <p className="mt-2 font-display text-3xl font-bold text-[#141416]">{kpis.capturedPaymentsCount}</p>
             </article>
           </div>
+          )}
 
           <div className="rounded-2xl border border-[#C9A45C]/40 bg-[#141416] p-6 text-[#FAF7F2]">
             <h2 className="font-display flex items-center gap-2 text-2xl font-semibold text-[#E6C98B]">

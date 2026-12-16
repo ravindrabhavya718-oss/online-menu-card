@@ -5,6 +5,10 @@ import {
   jsonResponse,
   verifyGuestSessionToken,
 } from "../_shared/cors.ts";
+import {
+  isGuestSessionBoundToBill,
+  isPaymentStaffRole,
+} from "../_shared/payment-authorization.ts";
 
 function formatMoney(paise: number, symbol = "INR "): string {
   const safePrefix = symbol === "₹" ? "INR " : `${symbol} `;
@@ -83,6 +87,9 @@ Deno.serve(async (req) => {
     if (!guestVerified && !staff) {
       return jsonResponse({ error: "Unauthorized" }, 401);
     }
+    if (staff && !isPaymentStaffRole(staff.role_code)) {
+      return jsonResponse({ error: "Forbidden" }, 403);
+    }
 
     const url = new URL(req.url);
     const billId = req.method === "GET"
@@ -103,7 +110,10 @@ Deno.serve(async (req) => {
     if (error || !bill) {
       return jsonResponse({ error: "Invoice not found" }, 404);
     }
-    if (guestVerified && bill.table_session_id !== guestVerified.sessionId) {
+    if (
+      guestVerified &&
+      !isGuestSessionBoundToBill(guestVerified.sessionId, bill.table_session_id)
+    ) {
       return jsonResponse({ error: "Forbidden" }, 403);
     }
 
@@ -161,7 +171,7 @@ Deno.serve(async (req) => {
     }
     if (Number(bill.loyalty_discount_paise ?? 0) > 0) {
       lines.push(
-        `50% RK Rewards discount: -${
+        `${bill.loyalty_reward_label || "RK Rewards benefit"}: -${
           formatMoney(bill.loyalty_discount_paise, snap.currency_symbol)
         }`,
       );

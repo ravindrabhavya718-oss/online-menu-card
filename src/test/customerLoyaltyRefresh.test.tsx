@@ -43,6 +43,8 @@ function cardResponse(stampCount: number, notifications: Array<Record<string, un
       cycle_number: 1,
       stamp_count: stampCount,
       status: stampCount ? 'IN_PROGRESS' : 'STARTED',
+      program_version: 1,
+      stamps_required_snapshot: 6,
       started_at: '',
       unlocked_at: null,
       redeemed_at: null,
@@ -110,5 +112,33 @@ describe('customer loyalty card refresh', () => {
     expect(invokeEdgeFunction).toHaveBeenNthCalledWith(2, 'loyalty-manage', { action: 'refresh_card' });
     expect(screen.getByText('1 of 6 visits completed')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('You earned 1 RK Rewards stamp!');
+  });
+
+  it('uses the five-visit snapshot for a newly configured cycle', async () => {
+    getGoogleProviderStatus.mockResolvedValue({ enabled: false, error: 'not configured' });
+    const response = cardResponse(1);
+    response.cycle.program_version = 2;
+    response.cycle.stamps_required_snapshot = 5;
+    response.settings.stamps_required = 5;
+    invokeEdgeFunction.mockResolvedValue({
+      data: response,
+      error: null,
+      status: 200,
+    });
+
+    render(
+      <MemoryRouter>
+        <LanguageProvider>
+          <CustomerLoyaltyPage />
+        </LanguageProvider>
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('1 of 5 visits completed')).toBeInTheDocument();
+    expect(screen.getByText(/20% discount on the next eligible visit/)).toBeInTheDocument();
   });
 });
